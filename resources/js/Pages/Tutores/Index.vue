@@ -1,14 +1,14 @@
 <script setup>
-import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout.vue";
-import { Head, router, useForm } from "@inertiajs/vue3";
-import { ref, watch } from "vue";
-import Swal from "sweetalert2";
-import Pagination from "@/Components/Pagination.vue";
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { computed, ref, watch } from 'vue';
+import AppIcon from '@/Components/AppIcon.vue';
+import Pagination from '@/Components/Pagination.vue';
+import AppShell from '@/Layouts/AppShell.vue';
 
 const props = defineProps({
     tutores: {
         type: Object,
-        default: () => ({ data: [], links: [] }),
+        required: true,
     },
     alumnos: {
         type: Array,
@@ -20,480 +20,422 @@ const props = defineProps({
     },
 });
 
-const busqueda = ref(props.filtros.busqueda || "");
-const mostrarModal = ref(false);
-const mostrarModalMensaje = ref(false);
-const tutorSeleccionado = ref(null);
+const busqueda = ref(props.filtros?.busqueda ?? '');
+const filtroRapido = ref('todos'); // 'todos' | 'con_alumnos' | 'sin_alumnos' | 'telegram'
+const confirmandoDesvincular = ref(''); // `${tutorId}:${matricula}`
+let debounce = null;
 
-const form = useForm({
-    matricula_alumno: "",
-    t1_nombre: "",
-    t1_telefono: "",
-    t1_email: "",
-    t1_telegram_chat_id: "",
-    t1_foto_perfil: null,
-    _method: "post",
+watch(busqueda, (valor) => {
+    if (debounce) clearTimeout(debounce);
+    debounce = setTimeout(() => {
+        router.get('/tutores', valor.trim() !== '' ? { busqueda: valor.trim() } : {}, {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        });
+    }, 280);
 });
 
-const formMensaje = useForm({
-    mensaje: "",
+const tutoresVisibles = computed(() => {
+    const lista = props.tutores?.data ?? [];
+    if (filtroRapido.value === 'con_alumnos') {
+        return lista.filter((t) => (t.alumnos?.length ?? 0) > 0);
+    }
+    if (filtroRapido.value === 'sin_alumnos') {
+        return lista.filter((t) => (t.alumnos?.length ?? 0) === 0);
+    }
+    if (filtroRapido.value === 'telegram') {
+        return lista.filter((t) => Boolean(t.telegram_chat_id));
+    }
+    return lista;
 });
 
-// Búsqueda en tiempo real
-let timeoutId = null;
-watch(busqueda, (value) => {
-    clearTimeout(timeoutId);
-    timeoutId = setTimeout(() => {
-        router.get(
-            route("tutores.index"),
-            { busqueda: value },
-            {
-                preserveState: true,
-                replace: true,
-            },
-        );
-    }, 300);
+const modalTutor = ref(false);
+const modalVinculo = ref(false);
+const tutorEditando = ref(null);
+const tutorParaVincular = ref(null);
+
+const formTutor = useForm({
+    nombre_completo: '',
+    telefono: '',
+    correo: '',
+    parentesco: 'Madre',
+    telegram_chat_id: '',
+    whatsapp_telefono: '',
+    matricula_alumno: '',
+    contacto_secundario_nombre: '',
+    contacto_secundario_parentesco: '',
+    contacto_secundario_telefono: '',
+    _method: 'post',
 });
 
-const abrirModalNuevo = () => {
-    form.reset();
-    form.t1_foto_perfil = null;
-    mostrarModal.value = true;
+const formVinculo = useForm({
+    matricula_alumno: '',
+    parentesco: 'Tutor',
+    es_tutor_principal: false,
+    autorizado_recoger: true,
+});
+
+const abrirNuevo = () => {
+    tutorEditando.value = null;
+    formTutor.clearErrors();
+    formTutor.reset();
+    formTutor.parentesco = 'Madre';
+    formTutor._method = 'post';
+    modalTutor.value = true;
 };
 
-const abrirModalMensaje = (tutor) => {
-    tutorSeleccionado.value = tutor;
-    formMensaje.reset();
-    mostrarModalMensaje.value = true;
-};
-
-const enviarMensaje = () => {
-    formMensaje.post(route("tutores.mensaje", tutorSeleccionado.value.id), {
-        onSuccess: () => {
-            mostrarModalMensaje.value = false;
-            Swal.fire({
-                title: "¡Enviado!",
-                text: "El mensaje ha sido enviado por Telegram exitosamente.",
-                icon: "success",
-                toast: true,
-                position: "top-end",
-                showConfirmButton: false,
-                timer: 3000,
-                customClass: { popup: "rounded-2xl" },
-            });
-        },
-    });
-};
-
-const enviarInvitacion = (tutor) => {
-    Swal.fire({
-        title: "¿Enviar Invitación?",
-        text: `Se enviará un correo a ${tutor.t1_email || "..."} con el enlace para vincular Telegram.`,
-        icon: "question",
-        showCancelButton: true,
-        confirmButtonColor: "#009FE3",
-        cancelButtonColor: "#64748b",
-        confirmButtonText: "Sí, enviar invitación",
-        cancelButtonText: "Cancelar",
-        customClass: {
-            popup: "swal2-popup",
-            confirmButton: "btn-premium",
-            cancelButton: "btn-ghost",
-        },
-    }).then((result) => {
-        if (result.isConfirmed) {
-            router.post(
-                route("tutores.invitacion", tutor.id),
-                {},
-                {
-                    preserveScroll: true,
-                    onSuccess: () => {
-                        Swal.fire({
-                            title: "¡Invitación Despachada!",
-                            text: "El correo electrónico ha sido enviado al tutor.",
-                            icon: "success",
-                            toast: true,
-                            position: "top-end",
-                            showConfirmButton: false,
-                            timer: 3000,
-                            customClass: { popup: "rounded-2xl" },
-                        });
-                    },
-                },
-            );
-        }
-    });
-};
-
-const abrirModalEditar = (tutor) => {
-    form.matricula_alumno = tutor.matricula_alumno;
-    form.t1_nombre = tutor.t1_nombre;
-    form.t1_telefono = tutor.t1_telefono;
-    form.t1_email = tutor.t1_email || "";
-    form.t1_telegram_chat_id = tutor.t1_telegram_chat_id || "";
-    form.t1_foto_perfil = null;
-    mostrarModal.value = true;
-};
-
-const handleFotoChange = (e) => {
-    form.t1_foto_perfil = e.target.files[0];
+const abrirEditar = (tutor) => {
+    tutorEditando.value = tutor;
+    formTutor.clearErrors();
+    formTutor.nombre_completo = tutor.nombre_completo;
+    formTutor.telefono = tutor.telefono || '';
+    formTutor.correo = tutor.correo || '';
+    formTutor.parentesco = tutor.parentesco || 'Tutor';
+    formTutor.telegram_chat_id = tutor.telegram_chat_id || '';
+    formTutor.whatsapp_telefono = tutor.whatsapp_telefono || '';
+    formTutor.matricula_alumno = '';
+    formTutor._method = 'put';
+    modalTutor.value = true;
 };
 
 const guardarTutor = () => {
-    form.post(route("tutores.store"), {
-        forceFormData: true,
+    const url = tutorEditando.value ? `/tutores/${tutorEditando.value.id}` : '/tutores';
+    formTutor.post(url, {
+        preserveScroll: true,
         onSuccess: () => {
-            mostrarModal.value = false;
-            Swal.fire({
-                title: "¡Guardado!",
-                text: "La información del tutor ha sido actualizada.",
-                icon: "success",
-                toast: true,
-                position: "top-end",
-                showConfirmButton: false,
-                timer: 3000,
-                customClass: { popup: "rounded-2xl" },
-            });
+            modalTutor.value = false;
         },
     });
 };
 
-const eliminarTutor = (id) => {
-    Swal.fire({
-        title: "¿Eliminar tutor asignado?",
-        text: "El alumno quedará temporalmente sin tutor registrado.",
-        icon: "warning",
-        showCancelButton: true,
-        confirmButtonColor: "#ef4444",
-        cancelButtonColor: "#64748b",
-        confirmButtonText: "Sí, eliminar",
-        cancelButtonText: "Cancelar",
-        customClass: {
-            popup: "swal2-popup",
-            confirmButton: "bg-rose-600 text-white font-bold px-5 py-2.5 rounded-xl",
-            cancelButton: "btn-ghost",
+const abrirVincular = (tutor) => {
+    tutorParaVincular.value = tutor;
+    formVinculo.clearErrors();
+    formVinculo.reset();
+    formVinculo.parentesco = tutor.parentesco || 'Tutor';
+    formVinculo.autorizado_recoger = true;
+    modalVinculo.value = true;
+};
+
+const guardarVinculo = () => {
+    if (!tutorParaVincular.value) return;
+    formVinculo.post(`/tutores/${tutorParaVincular.value.id}/vincular-alumno`, {
+        preserveScroll: true,
+        onSuccess: () => {
+            modalVinculo.value = false;
         },
-    }).then((result) => {
-        if (result.isConfirmed) {
-            router.delete(route("tutores.destroy", id));
-        }
+    });
+};
+
+const desvincular = (tutorId, matricula) => {
+    confirmandoDesvincular.value = '';
+    router.delete(`/tutores/${tutorId}/desvincular-alumno/${encodeURIComponent(matricula)}`, {
+        preserveScroll: true,
     });
 };
 </script>
 
 <template>
-    <Head title="Directorio de Tutores — FamilyLock" />
+    <div @keydown.escape="modalTutor = false; modalVinculo = false; confirmandoDesvincular = ''">
+        <Head title="Tutores y Vínculos" />
 
-    <AuthenticatedLayout>
-        <Teleport to="#portal-header-title" v-if="$el">
-            <h1 class="font-display font-black text-lg text-slate-900 dark:text-white">Tutores</h1>
-        </Teleport>
-
-        <div class="p-6 md:p-8 max-w-7xl mx-auto">
-            
-            <!-- Page Header -->
-            <div class="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                    <h1 class="font-display font-black text-2xl sm:text-3xl text-slate-900 dark:text-white tracking-tight">
-                        Directorio de <span class="text-gradient-primary">Tutores</span>
-                    </h1>
-                    <p class="text-slate-500 dark:text-slate-400 font-medium text-xs sm:text-sm mt-1">
-                        Padres de familia, responsables legales y contactos de emergencia del CAM #48.
-                    </p>
-                </div>
-
-                <button @click="abrirModalNuevo" class="btn-premium flex items-center gap-2">
-                    <i class="fas fa-plus text-xs"></i> <span>Registrar Tutor</span>
-                </button>
-            </div>
-
-            <!-- Table Card -->
-            <div class="premium-card-static overflow-hidden">
-                <div class="p-5 border-b border-slate-200/70 dark:border-white/[0.08] flex flex-col sm:flex-row justify-between items-center gap-4 bg-slate-50/50 dark:bg-slate-900/40">
-                    <div class="relative w-full sm:w-80">
-                        <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-                        <input
-                            type="text"
-                            v-model="busqueda"
-                            placeholder="Buscar por nombre o teléfono..."
-                            class="input-premium w-full pl-9 pr-4 py-2 text-xs"
-                        />
-                    </div>
-                    <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                        {{ tutores.data.length }} tutores registrados
-                    </span>
-                </div>
-
-                <div class="overflow-x-auto">
-                    <table class="table-premium">
-                        <thead>
-                            <tr>
-                                <th>Nombre del Tutor</th>
-                                <th>Contacto / Teléfono</th>
-                                <th>Alumno Vinculado</th>
-                                <th class="text-center">Acciones</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr v-for="tutor in tutores.data" :key="tutor.id" class="group">
-                                <td>
-                                    <div class="flex items-center gap-3">
-                                        <div class="w-8 h-8 rounded-full overflow-hidden bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-200/60 dark:border-amber-500/20 flex items-center justify-center font-bold text-xs shrink-0">
-                                            <img
-                                                v-if="tutor.t1_foto_perfil"
-                                                :src="`/storage/${tutor.t1_foto_perfil}`"
-                                                class="w-full h-full object-cover"
-                                                alt="Foto Tutor"
-                                            />
-                                            <span v-else>{{ tutor.t1_nombre?.charAt(0) || 'T' }}</span>
-                                        </div>
-                                        <p class="font-bold text-slate-800 dark:text-slate-100 text-xs uppercase leading-tight">
-                                            {{ tutor.t1_nombre }}
-                                        </p>
-                                    </div>
-                                </td>
-                                <td>
-                                    <div class="text-xs space-y-0.5">
-                                        <div class="flex items-center gap-1.5 font-mono text-slate-700 dark:text-slate-300 font-semibold">
-                                            <i class="fas fa-phone-alt text-[10px] text-slate-400"></i>
-                                            <span>{{ tutor.t1_telefono }}</span>
-                                        </div>
-                                        <div v-if="tutor.t1_email" class="flex items-center gap-1.5 text-slate-400 text-[11px]">
-                                            <i class="fas fa-envelope text-[10px]"></i>
-                                            <span class="truncate max-w-[160px]">{{ tutor.t1_email }}</span>
-                                        </div>
-                                        <div v-if="tutor.t1_telegram_chat_id" class="inline-flex items-center gap-1.5 text-sky-500 font-semibold text-[11px]">
-                                            <i class="fab fa-telegram-plane"></i>
-                                            <span>Telegram Activo</span>
-                                        </div>
-                                    </div>
-                                </td>
-                                <td>
-                                    <div v-if="tutor.alumno">
-                                        <p class="font-bold text-sky-600 dark:text-sky-400 text-xs uppercase leading-tight">
-                                            {{ tutor.alumno.nombre }} {{ tutor.alumno.apellido }}
-                                        </p>
-                                        <p class="text-[10px] font-mono text-slate-400 mt-0.5">
-                                            {{ tutor.alumno.matricula }}
-                                        </p>
-                                    </div>
-                                    <span v-else class="badge badge-red">Sin Alumno</span>
-                                </td>
-                                <td>
-                                    <div class="table-actions">
-                                        <button
-                                            v-if="!tutor.t1_telegram_chat_id && tutor.t1_email"
-                                            @click="enviarInvitacion(tutor)"
-                                            class="table-action-btn bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-500/10"
-                                            title="Enviar Invitación Telegram"
-                                            aria-label="Enviar Invitación Telegram"
-                                        >
-                                            <i class="fas fa-paper-plane text-xs"></i>
-                                        </button>
-                                        <button
-                                            v-if="tutor.t1_telegram_chat_id"
-                                            @click="abrirModalMensaje(tutor)"
-                                            class="table-action-btn bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-sky-500 hover:bg-sky-50 dark:hover:bg-sky-500/10"
-                                            title="Enviar Mensaje Directo"
-                                            aria-label="Enviar Mensaje Directo"
-                                        >
-                                            <i class="fab fa-telegram-plane text-xs"></i>
-                                        </button>
-                                        <button
-                                            @click="abrirModalEditar(tutor)"
-                                            class="table-action-btn bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-primary hover:bg-sky-50 dark:hover:bg-sky-500/10"
-                                            title="Editar Tutor"
-                                            aria-label="Editar Tutor"
-                                        >
-                                            <i class="fas fa-pen text-xs"></i>
-                                        </button>
-                                        <button
-                                            @click="eliminarTutor(tutor.id)"
-                                            class="table-action-btn bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10"
-                                            title="Eliminar Tutor"
-                                            aria-label="Eliminar Tutor"
-                                        >
-                                            <i class="fas fa-trash-alt text-xs"></i>
-                                        </button>
-                                    </div>
-                                </td>
-                            </tr>
-                            <tr v-if="tutores.data.length === 0">
-                                <td colspan="4">
-                                    <div class="empty-state">
-                                        <div class="empty-state-icon">
-                                            <i class="fas fa-users-slash text-2xl"></i>
-                                        </div>
-                                        <p class="text-slate-700 dark:text-slate-300 font-bold text-sm">No hay tutores encontrados</p>
-                                        <p class="text-slate-400 text-xs mt-1">Registra o vincula un tutor a un alumno.</p>
-                                    </div>
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-
-                <!-- Pagination -->
-                <div v-if="tutores.links" class="p-4 border-t border-slate-200/70 dark:border-white/[0.08] bg-slate-50/30 dark:bg-slate-900/20">
-                    <Pagination :links="tutores.links" />
-                </div>
-            </div>
-
-        </div>
-
-        <!-- Modal Registrar / Editar Tutor (Apple Dialog) -->
-        <div v-if="mostrarModal" class="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <div class="fixed inset-0 bg-slate-950/65 backdrop-blur-md" @click="mostrarModal = false"></div>
-
-            <div class="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-white/60 dark:border-white/10 overflow-hidden z-10 flex flex-col max-h-[90vh]">
-                <div class="modal-accent-bar"></div>
-
-                <div class="p-5 border-b border-slate-200/70 dark:border-white/[0.08] flex justify-between items-center bg-slate-50/50 dark:bg-slate-900/50 shrink-0">
+        <AppShell>
+            <div class="p-4 sm:p-6 md:p-8 max-w-7xl mx-auto space-y-6">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
-                        <h3 class="font-display font-black text-lg text-slate-900 dark:text-white tracking-tight">
-                            Datos del Tutor
-                        </h3>
-                        <p class="text-xs text-slate-400 font-medium mt-0.5">Asignación de padre o tutor legal</p>
-                    </div>
-                    <button @click="mostrarModal = false" class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-white flex items-center justify-center">
-                        <i class="fas fa-times text-sm"></i>
-                    </button>
-                </div>
-
-                <form @submit.prevent="guardarTutor" class="p-5 overflow-y-auto custom-scroll space-y-4">
-                    <div>
-                        <label class="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5 block">
-                            Alumno Vinculado *
-                        </label>
-                        <select v-model="form.matricula_alumno" required class="input-premium w-full cursor-pointer text-xs">
-                            <option value="" disabled>Seleccione un alumno...</option>
-                            <option v-for="alumno in alumnos" :key="alumno.matricula" :value="alumno.matricula">
-                                {{ alumno.nombre }} {{ alumno.apellido }} ({{ alumno.matricula }})
-                            </option>
-                        </select>
-                        <p v-if="form.errors.matricula_alumno" class="text-rose-500 text-xs font-semibold mt-1">{{ form.errors.matricula_alumno }}</p>
-                    </div>
-
-                    <div>
-                        <label class="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5 block">
-                            Nombre Completo del Tutor *
-                        </label>
-                        <input
-                            type="text"
-                            v-model="form.t1_nombre"
-                            required
-                            class="input-premium w-full uppercase"
-                            placeholder="Ej. MARÍA LÓPEZ HERNÁNDEZ"
-                        />
-                        <p v-if="form.errors.t1_nombre" class="text-rose-500 text-xs font-semibold mt-1">{{ form.errors.t1_nombre }}</p>
-                    </div>
-
-                    <div>
-                        <label class="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5 block">
-                            Teléfono de Contacto (WhatsApp) *
-                        </label>
-                        <input
-                            type="tel"
-                            v-model="form.t1_telefono"
-                            required
-                            class="input-premium w-full"
-                            placeholder="10 dígitos"
-                        />
-                        <p v-if="form.errors.t1_telefono" class="text-rose-500 text-xs font-semibold mt-1">{{ form.errors.t1_telefono }}</p>
-                    </div>
-
-                    <div>
-                        <label class="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5 block">
-                            Correo Electrónico (Opcional)
-                        </label>
-                        <input
-                            type="email"
-                            v-model="form.t1_email"
-                            class="input-premium w-full"
-                            placeholder="tutor@ejemplo.com"
-                        />
-                        <p v-if="form.errors.t1_email" class="text-rose-500 text-xs font-semibold mt-1">{{ form.errors.t1_email }}</p>
-                    </div>
-
-                    <div>
-                        <label class="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5 block">
-                            Telegram Chat ID (Opcional)
-                        </label>
-                        <input
-                            type="text"
-                            v-model="form.t1_telegram_chat_id"
-                            class="input-premium w-full"
-                            placeholder="Ej. 123456789"
-                        />
-                        <p v-if="form.errors.t1_telegram_chat_id" class="text-rose-500 text-xs font-semibold mt-1">{{ form.errors.t1_telegram_chat_id }}</p>
-                    </div>
-
-                    <div>
-                        <label class="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5 block">
-                            Foto de Perfil (Opcional)
-                        </label>
-                        <input
-                            type="file"
-                            @change="handleFotoChange"
-                            accept="image/jpeg, image/png, image/jpg"
-                            class="input-premium w-full file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-amber-50 file:text-amber-700 hover:file:bg-amber-100 cursor-pointer"
-                        />
-                    </div>
-
-                    <div class="pt-4 border-t border-slate-200/70 dark:border-white/[0.08] flex justify-end gap-3">
-                        <button type="button" @click="mostrarModal = false" class="btn-ghost">Cancelar</button>
-                        <button type="submit" :disabled="form.processing" class="btn-premium">
-                            <i class="fas fa-circle-notch fa-spin text-xs" v-if="form.processing"></i>
-                            <i class="fas fa-check text-xs" v-else></i>
-                            <span>Guardar Tutor</span>
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
-
-        <!-- Modal Enviar Mensaje Telegram -->
-        <div v-if="mostrarModalMensaje" class="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <div class="fixed inset-0 bg-slate-950/65 backdrop-blur-md" @click="mostrarModalMensaje = false"></div>
-
-            <div class="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-white/60 dark:border-white/10 overflow-hidden z-10 p-6">
-                <div class="flex justify-between items-center mb-5">
-                    <div>
-                        <h3 class="font-display font-black text-lg text-slate-900 dark:text-white">Mensaje Directo</h3>
-                        <p class="text-xs text-sky-600 dark:text-sky-400 font-semibold mt-0.5">
-                            Destinatario: {{ tutorSeleccionado?.t1_nombre }}
+                        <h1 class="font-display font-black text-2xl sm:text-3xl text-slate-900 dark:text-white tracking-tight text-balance">
+                            Directorio de <span class="text-gradient-primary">Tutores</span>
+                        </h1>
+                        <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+                            Vínculos familiares, contactos secundarios y seguimiento auditable por alumno.
                         </p>
                     </div>
-                    <button @click="mostrarModalMensaje = false" class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-white flex items-center justify-center">
-                        <i class="fas fa-times text-sm"></i>
-                    </button>
-                </div>
-
-                <form @submit.prevent="enviarMensaje" class="space-y-4">
-                    <textarea
-                        v-model="formMensaje.mensaje"
-                        required
-                        autofocus
-                        rows="4"
-                        class="input-premium w-full resize-none text-xs"
-                        placeholder="Escribe el comunicado o reporte para el tutor..."
-                    ></textarea>
-                    <p v-if="formMensaje.errors.mensaje" class="text-rose-500 text-xs font-semibold">{{ formMensaje.errors.mensaje }}</p>
-
-                    <div class="flex justify-end gap-3">
-                        <button type="button" @click="mostrarModalMensaje = false" class="btn-ghost">Cancelar</button>
-                        <button
-                            type="submit"
-                            :disabled="formMensaje.processing || !tutorSeleccionado?.t1_telegram_chat_id"
-                            class="btn-premium flex items-center gap-2"
-                        >
-                            <i class="fas fa-paper-plane text-xs"></i>
-                            <span>{{ formMensaje.processing ? 'Enviando...' : 'Enviar por Telegram' }}</span>
+                    <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                        <Link href="/credenciales" class="btn-ghost text-xs">
+                            <AppIcon name="id-card" size="w-4 h-4" />
+                            <span>Credenciales QR</span>
+                        </Link>
+                        <button type="button" class="btn-premium text-xs" @click="abrirNuevo">
+                            <AppIcon name="plus" size="w-4 h-4" />
+                            <span>Nuevo Tutor</span>
                         </button>
                     </div>
-                </form>
-            </div>
-        </div>
+                </div>
 
-    </AuthenticatedLayout>
+                <section class="premium-card-static overflow-hidden">
+                    <div class="p-4 sm:p-5 border-b border-slate-200/70 dark:border-white/[0.08] space-y-3 bg-slate-50/60 dark:bg-slate-900/40">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <span class="badge badge-blue tabular-nums self-start sm:self-auto">
+                                {{ tutores.total ?? tutores.data.length }} tutores activos
+                            </span>
+                            <div class="relative w-full sm:w-80">
+                                <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                                    <AppIcon name="search" size="w-4 h-4" />
+                                </span>
+                                <input
+                                    v-model="busqueda"
+                                    type="search"
+                                    aria-label="Buscar tutor, teléfono o matrícula"
+                                    placeholder="Buscar tutor, teléfono o matrícula..."
+                                    class="input-premium w-full pl-10 pr-9 py-2 text-xs"
+                                />
+                                <button
+                                    v-if="busqueda"
+                                    type="button"
+                                    class="absolute inset-y-0 right-0 px-3 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                                    aria-label="Limpiar búsqueda"
+                                    @click="busqueda = ''"
+                                >
+                                    <AppIcon name="x" size="w-4 h-4" />
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap gap-1.5">
+                            <button
+                                v-for="op in [
+                                    { id: 'todos', label: 'Todos' },
+                                    { id: 'con_alumnos', label: 'Con alumnos' },
+                                    { id: 'sin_alumnos', label: 'Sin alumnos' },
+                                    { id: 'telegram', label: 'Con Telegram' },
+                                ]"
+                                :key="op.id"
+                                type="button"
+                                :class="filtroRapido === op.id ? 'filter-chip filter-chip-active' : 'filter-chip'"
+                                @click="filtroRapido = op.id"
+                            >
+                                {{ op.label }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div v-auto-animate class="divide-y divide-slate-200/70 dark:divide-white/[0.06]">
+                        <article
+                            v-for="tutor in tutoresVisibles"
+                            :key="tutor.id"
+                            class="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-start justify-between gap-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
+                        >
+                            <div class="flex items-start gap-3.5 min-w-0 flex-1">
+                                <div class="w-11 h-11 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 ring-1 ring-black/10 dark:ring-white/10 flex items-center justify-center font-display font-black text-sm shrink-0">
+                                    {{ tutor.nombre_completo?.charAt(0)?.toUpperCase() || 'T' }}
+                                </div>
+
+                                <div class="space-y-2 min-w-0 flex-1">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <h2 class="font-bold text-slate-900 dark:text-white text-sm uppercase">
+                                            {{ tutor.nombre_completo }}
+                                        </h2>
+                                        <span class="badge badge-slate">{{ tutor.parentesco }}</span>
+                                        <span class="font-mono text-[11px] text-slate-500">ID QR: {{ tutor.id }}</span>
+                                    </div>
+
+                                    <div class="flex flex-wrap gap-4 text-xs text-slate-600 dark:text-slate-300">
+                                        <span>Tel: <strong class="tabular-nums">{{ tutor.telefono || 'Sin teléfono' }}</strong></span>
+                                        <span v-if="tutor.correo">Correo: {{ tutor.correo }}</span>
+                                        <span v-if="tutor.telegram_chat_id" class="text-emerald-600 dark:text-emerald-400 font-semibold">
+                                            Telegram vinculado
+                                        </span>
+                                    </div>
+
+                                    <div class="pt-1 flex flex-wrap gap-2">
+                                        <span
+                                            v-for="al in tutor.alumnos"
+                                            :key="al.matricula"
+                                            class="inline-flex items-center gap-2 text-xs px-2.5 py-1 rounded-xl bg-sky-50 dark:bg-sky-500/10 text-sky-800 dark:text-sky-300 border border-sky-200/60 dark:border-sky-500/20"
+                                        >
+                                            <span class="font-mono font-bold">{{ al.matricula }}</span>
+                                            <span>{{ al.nombre_completo }}</span>
+                                            <span v-if="al.es_tutor_principal" class="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300">(Principal)</span>
+
+                                            <template v-if="confirmandoDesvincular === `${tutor.id}:${al.matricula}`">
+                                                <button
+                                                    type="button"
+                                                    class="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold cursor-pointer"
+                                                    @click="desvincular(tutor.id, al.matricula)"
+                                                >
+                                                    Quitar
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    class="text-[10px] font-bold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                                                    @click="confirmandoDesvincular = ''"
+                                                >
+                                                    No
+                                                </button>
+                                            </template>
+                                            <button
+                                                v-else
+                                                type="button"
+                                                class="text-rose-500 hover:text-rose-700 font-bold px-1 cursor-pointer"
+                                                :aria-label="`Desvincular ${al.nombre_completo}`"
+                                                title="Desvincular alumno"
+                                                @click="confirmandoDesvincular = `${tutor.id}:${al.matricula}`"
+                                            >
+                                                ×
+                                            </button>
+                                        </span>
+                                        <span v-if="tutor.alumnos.length === 0" class="text-xs text-amber-700 dark:text-amber-300 font-medium">
+                                            Sin alumnos vinculados actualmente
+                                        </span>
+                                    </div>
+
+                                    <div v-if="tutor.contactos_secundarios.length > 0" class="pt-1 text-xs text-slate-500 dark:text-slate-400">
+                                        Contacto alterno:
+                                        <span v-for="(c, i) in tutor.contactos_secundarios" :key="c.id">
+                                            {{ i > 0 ? ' · ' : '' }}{{ c.nombre }} ({{ c.parentesco }}, {{ c.telefono }})
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                                <button type="button" class="btn-secondary text-xs min-h-[40px] py-1.5" @click="abrirVincular(tutor)">
+                                    <AppIcon name="link" size="w-3.5 h-3.5" />
+                                    <span>Vincular alumno</span>
+                                </button>
+                                <button type="button" class="btn-icon" aria-label="Editar tutor" title="Editar tutor" @click="abrirEditar(tutor)">
+                                    <AppIcon name="edit" size="w-4 h-4" />
+                                </button>
+                            </div>
+                        </article>
+
+                        <div v-if="tutoresVisibles.length === 0" class="p-10 text-center space-y-3">
+                            <p class="font-bold text-slate-700 dark:text-slate-200">
+                                {{ tutores.data.length === 0 ? 'No hay tutores registrados' : 'Sin tutores en este filtro' }}
+                            </p>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">
+                                {{ tutores.data.length === 0 ? 'Registra el primer tutor para vincularlo a los alumnos.' : 'Prueba seleccionando otro filtro o limpiando la búsqueda.' }}
+                            </p>
+                            <button
+                                v-if="filtroRapido !== 'todos' || busqueda"
+                                type="button"
+                                class="btn-ghost text-xs"
+                                @click="filtroRapido = 'todos'; busqueda = ''"
+                            >
+                                Mostrar todos
+                            </button>
+                        </div>
+                    </div>
+
+                    <div v-if="tutores.links && tutores.links.length > 3" class="p-4 border-t border-slate-200/70 dark:border-white/[0.08]">
+                        <Pagination :links="tutores.links" />
+                    </div>
+                </section>
+            </div>
+        </AppShell>
+
+        <!-- Modal crear/editar tutor -->
+        <Transition name="modal-pop">
+            <div v-if="modalTutor" class="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+                <div class="fixed inset-0 bg-slate-950/65 backdrop-blur-md" @click="modalTutor = false"></div>
+                <div class="modal-panel relative w-full max-w-xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-white/60 dark:border-white/10 overflow-hidden z-10 max-h-[90vh] flex flex-col">
+                    <div class="p-5 border-b border-slate-200/70 dark:border-white/[0.08] flex justify-between items-center">
+                        <h3 class="font-display font-black text-lg text-slate-900 dark:text-white">
+                            {{ tutorEditando ? 'Editar Tutor' : 'Registrar Nuevo Tutor' }}
+                        </h3>
+                        <button type="button" class="btn-icon" aria-label="Cerrar" @click="modalTutor = false">
+                            <AppIcon name="x" size="w-5 h-5" />
+                        </button>
+                    </div>
+
+                    <form class="p-5 overflow-y-auto space-y-4" @submit.prevent="guardarTutor">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div class="sm:col-span-2">
+                                <label for="tutor-nombre" class="field-label">Nombre Completo *</label>
+                                <input id="tutor-nombre" v-model="formTutor.nombre_completo" type="text" class="input-premium w-full uppercase" required />
+                                <p v-if="formTutor.errors.nombre_completo" class="field-error">{{ formTutor.errors.nombre_completo }}</p>
+                            </div>
+                            <div>
+                                <label for="tutor-tel" class="field-label">Teléfono *</label>
+                                <input id="tutor-tel" v-model="formTutor.telefono" type="text" class="input-premium w-full" required />
+                                <p v-if="formTutor.errors.telefono" class="field-error">{{ formTutor.errors.telefono }}</p>
+                            </div>
+                            <div>
+                                <label for="tutor-parentesco" class="field-label">Parentesco</label>
+                                <input id="tutor-parentesco" v-model="formTutor.parentesco" type="text" class="input-premium w-full" placeholder="Madre, Padre, Abuela..." />
+                            </div>
+                            <div>
+                                <label for="tutor-correo" class="field-label">Correo electrónico</label>
+                                <input id="tutor-correo" v-model="formTutor.correo" type="email" class="input-premium w-full" />
+                            </div>
+                            <div>
+                                <label for="tutor-tg" class="field-label">Telegram Chat ID</label>
+                                <input id="tutor-tg" v-model="formTutor.telegram_chat_id" type="text" class="input-premium w-full font-mono" />
+                            </div>
+
+                            <div v-if="!tutorEditando" class="sm:col-span-2">
+                                <label for="tutor-alumno" class="field-label">Vincular a alumno (opcional)</label>
+                                <select id="tutor-alumno" v-model="formTutor.matricula_alumno" class="input-premium w-full">
+                                    <option value="">Sin vincular por ahora</option>
+                                    <option v-for="al in alumnos" :key="al.matricula" :value="al.matricula">
+                                        {{ al.matricula }} · {{ al.nombre_completo }}
+                                    </option>
+                                </select>
+                            </div>
+
+                            <div v-if="!tutorEditando" class="sm:col-span-2 pt-2 border-t border-slate-200/70 dark:border-white/[0.08]">
+                                <p class="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase mb-2">Contacto secundario (opcional)</p>
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                    <input v-model="formTutor.contacto_secundario_nombre" type="text" class="input-premium" placeholder="Nombre" />
+                                    <input v-model="formTutor.contacto_secundario_parentesco" type="text" class="input-premium" placeholder="Parentesco" />
+                                    <input v-model="formTutor.contacto_secundario_telefono" type="text" class="input-premium" placeholder="Teléfono" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="pt-4 border-t border-slate-200/70 dark:border-white/[0.08] flex justify-end gap-3">
+                            <button type="button" class="btn-ghost" @click="modalTutor = false">Cancelar</button>
+                            <button type="submit" :disabled="formTutor.processing" class="btn-premium">
+                                <span>{{ formTutor.processing ? 'Guardando...' : 'Guardar Tutor' }}</span>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </Transition>
+
+        <!-- Modal vincular alumno -->
+        <Transition name="modal-pop">
+            <div v-if="modalVinculo" class="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+                <div class="fixed inset-0 bg-slate-950/65 backdrop-blur-md" @click="modalVinculo = false"></div>
+                <div class="modal-panel relative w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-white/60 dark:border-white/10 overflow-hidden z-10">
+                    <div class="p-5 border-b border-slate-200/70 dark:border-white/[0.08] flex justify-between items-center">
+                        <h3 class="font-display font-black text-base text-slate-900 dark:text-white">
+                            Vincular alumno a {{ tutorParaVincular?.nombre_completo }}
+                        </h3>
+                        <button type="button" class="btn-icon" aria-label="Cerrar" @click="modalVinculo = false">
+                            <AppIcon name="x" size="w-5 h-5" />
+                        </button>
+                    </div>
+
+                    <form class="p-5 space-y-4" @submit.prevent="guardarVinculo">
+                        <div>
+                            <label for="vinc-alumno" class="field-label">Alumno *</label>
+                            <select id="vinc-alumno" v-model="formVinculo.matricula_alumno" class="input-premium w-full" required>
+                                <option value="">Selecciona un alumno...</option>
+                                <option v-for="al in alumnos" :key="al.matricula" :value="al.matricula">
+                                    {{ al.matricula }} · {{ al.nombre_completo }}
+                                </option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="vinc-parentesco" class="field-label">Parentesco</label>
+                            <input id="vinc-parentesco" v-model="formVinculo.parentesco" type="text" class="input-premium w-full" />
+                        </div>
+                        <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+                            <input v-model="formVinculo.es_tutor_principal" type="checkbox" class="rounded border-slate-300 text-sky-600" />
+                            <span>Marcar como tutor principal del alumno</span>
+                        </label>
+                        <div class="pt-3 border-t border-slate-200/70 dark:border-white/[0.08] flex justify-end gap-2">
+                            <button type="button" class="btn-ghost" @click="modalVinculo = false">Cancelar</button>
+                            <button type="submit" :disabled="formVinculo.processing" class="btn-premium">
+                                {{ formVinculo.processing ? 'Vinculando...' : 'Vincular' }}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </Transition>
+    </div>
 </template>

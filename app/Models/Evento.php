@@ -2,59 +2,58 @@
 
 namespace App\Models;
 
-use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
- * Modelo Eloquent para la tabla `eventos`.
- *
- * @property int $id PK auto-incremental
- * @property string $nombre_evento Nombre del evento
- * @property Carbon $fecha_hora Fecha y hora del evento (cast datetime)
- * @property string|null $ubicacion Lugar del evento
- * @property string|null $fecha_formateada Fecha legible (asignado en controlador)
- * @property string|null $hora_formateada Hora legible (asignado en controlador)
- * @property bool|null $es_hoy Si el evento es hoy (asignado en controlador)
+ * @property int $id
+ * @property string $nombre_evento
+ * @property string|null $descripcion
+ * @property Carbon $fecha_hora
+ * @property string|null $ubicacion
+ * @property string $estado
+ * @property int|null $creado_por_usuario_id
+ * @property-read int|null $convocados_count
+ * @property-read int|null $asistentes_count
  */
 class Evento extends Model
 {
     protected $table = 'eventos';
 
-    public $timestamps = false;
-
     protected $fillable = [
-        'nombre_evento', 'fecha_hora', 'ubicacion',
+        'nombre_evento',
+        'descripcion',
+        'fecha_hora',
+        'ubicacion',
+        'estado',
+        'creado_por_usuario_id',
     ];
 
-    protected $casts = [
-        'fecha_hora' => 'datetime',
-    ];
-
-    public function asistencias(): HasMany
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
     {
-        return $this->hasMany(RegistroAsistencia::class, 'evento_id');
+        return [
+            'fecha_hora' => 'datetime',
+        ];
     }
 
     /**
-     * Convocatorias individuales registradas para este evento escolar.
-     *
+     * @return BelongsTo<User, $this>
+     */
+    public function creador(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'creado_por_usuario_id');
+    }
+
+    /**
      * @return HasMany<EventoConvocatoria, $this>
      */
     public function convocatorias(): HasMany
     {
         return $this->hasMany(EventoConvocatoria::class, 'evento_id');
-    }
-
-    /**
-     * Tutores explícitamente convocados a este evento.
-     *
-     * @return \Illuminate\Database\Eloquent\Relations\BelongsToMany<Tutor, $this>
-     */
-    public function tutoresConvocados(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
-    {
-        return $this->belongsToMany(Tutor::class, 'evento_convocatorias', 'evento_id', 'tutor_id')
-            ->withPivot(['alumno_matricula', 'canal_notificacion', 'notificado', 'asistio', 'fecha_asistencia'])
-            ->withTimestamps();
     }
 }

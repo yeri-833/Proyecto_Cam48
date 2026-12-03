@@ -1,169 +1,201 @@
 <?php
 
+use App\Http\Controllers\AccesoPanelController;
 use App\Http\Controllers\AlumnoController;
 use App\Http\Controllers\AsistenciaController;
+use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\Auth\NewPasswordController;
+use App\Http\Controllers\Auth\PasswordResetLinkController;
+use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\CredencialController;
-use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EstadisticasController;
 use App\Http\Controllers\EventoController;
 use App\Http\Controllers\ExpedienteController;
+use App\Http\Controllers\FotoPrivadaController;
 use App\Http\Controllers\HistorialController;
+use App\Http\Controllers\NotificacionController;
 use App\Http\Controllers\PersonalController;
-use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\TutorController;
-use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Log;
+use App\Http\Middleware\EnsureAuthorizedProfile;
+use App\Models\User;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return redirect()->route('login');
+Route::get('/', static function (Request $request): RedirectResponse {
+    /** @var User|null $user */
+    $user = $request->user();
+
+    if ($user === null) {
+        return redirect()->route('login');
+    }
+
+    return redirect()->to(EnsureAuthorizedProfile::rutaInicioPara($user));
+})->name('home');
+
+Route::middleware('guest')->group(function (): void {
+    Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
+    Route::post('/login', [AuthenticatedSessionController::class, 'store'])
+        ->middleware('throttle:30,1');
+
+    Route::get('/forgot-password', [PasswordResetLinkController::class, 'create'])
+        ->name('password.request');
+    Route::post('/forgot-password', [PasswordResetLinkController::class, 'store'])
+        ->middleware('throttle:6,1')
+        ->name('password.email');
+
+    Route::get('/reset-password/{token}', [NewPasswordController::class, 'create'])
+        ->name('password.reset');
+    Route::post('/reset-password', [NewPasswordController::class, 'store'])
+        ->middleware('throttle:6,1')
+        ->name('password.store');
 });
 
-Route::get('/dashboard', [DashboardController::class, 'index'])
-    ->middleware(['auth', 'verified', 'can:dashboard.consultar'])->name('dashboard');
+Route::middleware(['auth', 'perfil.autorizado'])->group(function (): void {
+    Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
 
-Route::put('/alumnos/{matricula}', [AlumnoController::class, 'update'])
-    ->middleware(['auth', 'can:alumnos.actualizar'])->name('alumnos.update');
+    Route::get('/dashboard', [AccesoPanelController::class, 'dashboard'])
+        ->middleware('can:dashboard.consultar')
+        ->name('dashboard');
 
-Route::post('/alumnos', [AlumnoController::class, 'store'])
-    ->middleware(['auth', 'can:alumnos.crear'])->name('alumnos.store');
-
-Route::middleware('auth')->group(function () {
-    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
-    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
-
-    // Módulo de Personal (Directorio / Nómina Institucional)
-    Route::get('/personal', [PersonalController::class, 'index'])
-        ->middleware('can:personal.consultar')->name('personal.index');
-    Route::post('/personal', [PersonalController::class, 'store'])
-        ->middleware('can:personal.crear')->name('personal.store');
-    Route::put('/personal/{id}', [PersonalController::class, 'update'])
-        ->middleware('can:personal.actualizar')->name('personal.update');
-    Route::delete('/personal/{id}', [PersonalController::class, 'destroy'])
-        ->middleware('can:personal.eliminar')->name('personal.destroy');
-    Route::post('/personal/{id}/mensaje', [PersonalController::class, 'enviarMensaje'])
-        ->middleware('can:notificaciones.personal')->name('personal.mensaje');
-    Route::post('/personal/mensaje-masivo', [PersonalController::class, 'enviarMensajeMasivo'])
-        ->middleware('can:notificaciones.personal')->name('personal.mensajeMasivo');
-    Route::post('/personal/{id}/invitacion-telegram', [PersonalController::class, 'enviarInvitacionTelegram'])
-        ->middleware('can:notificaciones.personal')->name('personal.invitacion');
-
-    // Módulo de Asistencia (Escáner QR)
-    Route::get('/escaner', [AsistenciaController::class, 'escaner'])
-        ->middleware('can:asistencia.escanear')->name('asistencia.escaner');
-    Route::post('/escaner/procesar', [AsistenciaController::class, 'procesarQr'])
+    Route::get('/kiosco', [AsistenciaController::class, 'escaner'])
+        ->middleware('can:kiosco-access')
+        ->name('kiosco.index');
+    Route::post('/kiosco/procesar-qr', [AsistenciaController::class, 'procesarQr'])
         ->middleware(['can:asistencia.escanear', 'throttle:60,1'])
-        ->name('asistencia.procesarQr');
-    Route::post('/escaner/desbloquear', [AsistenciaController::class, 'desbloquearKiosco'])
-        ->middleware('can:asistencia.escanear')->name('asistencia.desbloquear');
+        ->name('kiosco.procesar-qr');
+    Route::post('/kiosco/bloquear', [AsistenciaController::class, 'bloquearKiosco'])
+        ->middleware('can:kiosco-access')
+        ->name('kiosco.bloquear');
+    Route::post('/kiosco/desbloquear', [AsistenciaController::class, 'desbloquearKiosco'])
+        ->middleware('can:kiosco-access')
+        ->name('kiosco.desbloquear');
+    Route::post('/asistencias/manual', [AsistenciaController::class, 'registrarManual'])
+        ->middleware(['can:asistencia.manual', 'throttle:60,1'])
+        ->name('asistencias.manual');
 
-    // Historial Diario de Accesos
-    Route::get('/historial/exportar', [HistorialController::class, 'exportar'])
-        ->middleware('can:historial.exportar')->name('historial.exportar');
-    Route::get('/historial', [HistorialController::class, 'index'])
-        ->middleware('can:historial.consultar')->name('historial.index');
-    Route::delete('/historial/{id}', [HistorialController::class, 'destroy'])
-        ->middleware('can:historial.eliminar')->name('historial.destroy');
+    // Módulo 1: Gestión de cuentas (solo Dirección)
+    Route::middleware('can:gestionar-usuarios')->group(function (): void {
+        Route::get('/register', [RegisteredUserController::class, 'create'])->name('register');
+        Route::post('/register', [RegisteredUserController::class, 'store'])
+            ->middleware('throttle:20,1')
+            ->name('register.store');
+    });
 
-    // Generador de Credenciales QR
-    Route::get('/credenciales', [CredencialController::class, 'index'])
-        ->middleware('can:credenciales.generar')->name('credenciales.index');
+    // Módulo 2: Personas y vínculos
+    Route::get('/alumnos/{matricula}', [AlumnoController::class, 'show'])
+        ->middleware('can:alumnos.consultar')
+        ->name('alumnos.show');
+    Route::post('/alumnos', [AlumnoController::class, 'store'])
+        ->middleware('can:alumnos.crear')
+        ->name('alumnos.store');
+    Route::put('/alumnos/{matricula}', [AlumnoController::class, 'update'])
+        ->middleware('can:alumnos.actualizar')
+        ->name('alumnos.update');
 
-    // Estadísticas y Gráficas
-    Route::get('/estadisticas', [EstadisticasController::class, 'index'])
-        ->middleware('can:estadisticas.consultar')->name('estadisticas.index');
-
-    // Directorio de Tutores
     Route::get('/tutores', [TutorController::class, 'index'])
-        ->middleware('can:tutores.consultar')->name('tutores.index');
+        ->middleware('can:tutores.consultar')
+        ->name('tutores.index');
     Route::post('/tutores', [TutorController::class, 'store'])
-        ->middleware('can:tutores.crear')->name('tutores.store');
-    Route::delete('/tutores/{id}', [TutorController::class, 'destroy'])
-        ->middleware('can:tutores.eliminar')->name('tutores.destroy');
-    Route::post('/tutores/{id}/mensaje', [TutorController::class, 'enviarMensaje'])
-        ->middleware('can:notificaciones.tutores')->name('tutores.mensaje');
-    Route::post('/tutores/{id}/invitacion-telegram', [TutorController::class, 'enviarInvitacionTelegram'])
-        ->middleware('can:notificaciones.tutores')->name('tutores.invitacion');
-    Route::post('/tutores/{id}/vincular-alumno', [TutorController::class, 'vincularAlumno'])
-        ->middleware('can:tutores.actualizar')->name('tutores.vincularAlumno');
-    Route::delete('/tutores/{id}/desvincular-alumno/{matricula}', [TutorController::class, 'desvincularAlumno'])
-        ->middleware('can:tutores.actualizar')->name('tutores.desvincularAlumno');
+        ->middleware('can:tutores.crear')
+        ->name('tutores.store');
+    Route::put('/tutores/{tutor}', [TutorController::class, 'update'])
+        ->middleware('can:tutores.actualizar')
+        ->name('tutores.update');
+    Route::post('/tutores/{tutor}/vincular-alumno', [TutorController::class, 'vincularAlumno'])
+        ->middleware('can:tutores.actualizar')
+        ->name('tutores.vincular');
+    Route::delete('/tutores/{tutor}/desvincular-alumno/{matricula}', [TutorController::class, 'desvincularAlumno'])
+        ->middleware('can:tutores.actualizar')
+        ->name('tutores.desvincular');
+    Route::post('/tutores/{tutor}/contactos-secundarios', [TutorController::class, 'agregarContactoSecundario'])
+        ->middleware('can:tutores.actualizar')
+        ->name('tutores.contactos.store');
 
-    // Expediente Digital de Alumnos (Rutas protegidas con autenticación y Policy)
-    Route::get('/expedientes', [ExpedienteController::class, 'index'])
-        ->middleware('can:expedientes.consultar')->name('expedientes.index');
-    Route::post('/expedientes', [ExpedienteController::class, 'store'])
-        ->middleware('can:expedientes.gestionar')->name('expedientes.store');
-    Route::get('/expedientes/{id}/ver', [ExpedienteController::class, 'ver'])
-        ->middleware('can:expedientes.consultar')->name('expedientes.ver');
-    Route::get('/expedientes/{id}/descargar', [ExpedienteController::class, 'descargar'])
-        ->middleware('can:expedientes.consultar')->name('expedientes.descargar');
-    Route::delete('/expedientes/{id}', [ExpedienteController::class, 'destroy'])
-        ->middleware('can:admin-access')->name('expedientes.destroy');
+    Route::middleware('can:personal.consultar')->group(function (): void {
+        Route::get('/personal', [PersonalController::class, 'index'])->name('personal.index');
+        Route::post('/personal', [PersonalController::class, 'store'])
+            ->middleware('can:personal.crear')
+            ->name('personal.store');
+        Route::put('/personal/{personal}', [PersonalController::class, 'update'])
+            ->middleware('can:personal.actualizar')
+            ->name('personal.update');
+        Route::delete('/personal/{personal}', [PersonalController::class, 'destroy'])
+            ->middleware('can:personal.eliminar')
+            ->name('personal.destroy');
+    });
 
-    // Sincronización Segura de Telegram (Autenticada, con rate limiting y bloqueo atómico)
-    Route::get('/telegram/sync', function () {
-        $lock = null;
-        $lockAdquirido = false;
-        try {
-            $lock = Cache::lock('telegram_sync_lock', 10);
-            $lockAdquirido = $lock->get();
-            if (! $lockAdquirido) {
-                return response()->json([
-                    'status' => 'busy',
-                    'message' => 'Sincronización en curso, por favor espere.',
-                ], 429);
-            }
+    // Fotografías privadas autorizadas por perfil (nunca expuestas en /storage)
+    Route::get('/fotos/alumno/{matricula}', [FotoPrivadaController::class, 'alumno'])
+        ->middleware('can:alumnos.consultar')
+        ->name('fotos.alumno');
+    Route::get('/fotos/tutor/{tutor}', [FotoPrivadaController::class, 'tutor'])
+        ->middleware('can:tutores.consultar')
+        ->name('fotos.tutor');
+    Route::get('/fotos/personal/{personal}', [FotoPrivadaController::class, 'personal'])
+        ->middleware('can:personal.consultar')
+        ->name('fotos.personal');
 
-            $exitCode = Artisan::call('telegram:sync');
-            $mensaje = $exitCode === 0 ? 'Sincronización ejecutada correctamente' : 'No fue posible completar la sincronización';
+    // Módulo 3: Credenciales y QR
+    Route::get('/credenciales', [CredencialController::class, 'index'])
+        ->middleware('can:credenciales.generar')
+        ->name('credenciales.index');
+    Route::post('/credenciales/regenerar', [CredencialController::class, 'regenerar'])
+        ->middleware(['can:credenciales.generar', 'throttle:60,1'])
+        ->name('credenciales.regenerar');
 
-            return response()->json([
-                'status' => $exitCode === 0 ? 'ok' : 'error',
-                'message' => $mensaje,
-                'output' => $mensaje,
-                'code' => $exitCode === 0 ? 'TELEGRAM_SYNC_OK' : 'TELEGRAM_SYNC_FAILED',
-            ]);
-        } catch (Throwable $exception) {
-            Log::error('[TELEGRAM_SYNC_FAILED] No fue posible sincronizar Telegram.', [
-                'exception_type' => $exception::class,
-            ]);
-
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Ocurrió un error al sincronizar con Telegram',
-                'code' => 'TELEGRAM_SYNC_FAILED',
-            ], 500);
-        } finally {
-            if ($lockAdquirido && $lock !== null) {
-                try {
-                    $lock->release();
-                } catch (Throwable $exception) {
-                    Log::error('[TELEGRAM_SYNC_LOCK_RELEASE_FAILED] No fue posible liberar el bloqueo de sincronización.', [
-                        'exception_type' => $exception::class,
-                    ]);
-                }
-            }
-        }
-    })->middleware(['can:telegram.sincronizar', 'throttle:20,1'])->name('telegram.sync');
-
-    // Agenda y Eventos
+    // Módulo 4: Eventos y convocatorias
     Route::get('/eventos', [EventoController::class, 'index'])
-        ->middleware('can:eventos.consultar')->name('eventos.index');
+        ->middleware('can:eventos.consultar')
+        ->name('eventos.index');
     Route::post('/eventos', [EventoController::class, 'store'])
-        ->middleware('can:eventos.crear')->name('eventos.store');
-    Route::delete('/eventos/{id}', [EventoController::class, 'destroy'])
-        ->middleware('can:eventos.eliminar')->name('eventos.destroy');
-    Route::get('/eventos/{id}/convocatorias', [EventoController::class, 'convocatorias'])
-        ->middleware('can:convocatorias.consultar')->name('eventos.convocatorias');
-    Route::post('/eventos/{id}/convocar', [EventoController::class, 'convocar'])
-        ->middleware('can:convocatorias.gestionar')->name('eventos.convocar');
-    Route::delete('/eventos/{id}/convocatorias/{tutorId}', [EventoController::class, 'desconvocar'])
-        ->middleware('can:convocatorias.desconvocar')->name('eventos.desconvocar');
-    Route::post('/eventos/{id}/asistencia-manual/{tutorId}', [EventoController::class, 'marcarAsistenciaManual'])
-        ->middleware('can:asistencias.manual')->name('eventos.asistenciaManual');
-});
+        ->middleware('can:eventos.crear')
+        ->name('eventos.store');
+    Route::put('/eventos/{evento}', [EventoController::class, 'update'])
+        ->middleware('can:eventos.actualizar')
+        ->name('eventos.update');
+    Route::get('/eventos/{evento}/convocatorias', [EventoController::class, 'convocatorias'])
+        ->middleware('can:convocatorias.consultar')
+        ->name('eventos.convocatorias');
+    Route::post('/eventos/{evento}/convocar', [EventoController::class, 'convocar'])
+        ->middleware('can:convocatorias.gestionar')
+        ->name('eventos.convocar');
 
-require __DIR__.'/auth.php';
+    // Módulo 6: Historial, estadísticas y exportaciones
+    Route::get('/historial', [HistorialController::class, 'index'])
+        ->middleware('can:historial.consultar')
+        ->name('historial.index');
+    Route::get('/historial/exportar-csv', [HistorialController::class, 'exportarCsv'])
+        ->middleware('can:historial.exportar')
+        ->name('historial.csv');
+    Route::get('/estadisticas', [EstadisticasController::class, 'index'])
+        ->middleware('can:estadisticas.consultar')
+        ->name('estadisticas.index');
+
+    // Módulo 7: Expedientes privados (exclusivo de Dirección)
+    Route::middleware('can:expedientes.consultar')->group(function (): void {
+        Route::get('/expedientes', [ExpedienteController::class, 'index'])->name('expedientes.index');
+        Route::get('/expedientes/{expediente}/ver', [ExpedienteController::class, 'ver'])->name('expedientes.ver');
+        Route::get('/expedientes/{expediente}/descargar', [ExpedienteController::class, 'descargar'])->name('expedientes.descargar');
+        Route::post('/expedientes', [ExpedienteController::class, 'store'])
+            ->middleware('can:expedientes.gestionar')
+            ->name('expedientes.store');
+        Route::delete('/expedientes/{expediente}', [ExpedienteController::class, 'destroy'])
+            ->middleware('can:expedientes.gestionar')
+            ->name('expedientes.destroy');
+    });
+
+    // Módulo 8: Notificaciones con bandeja outbox
+    Route::get('/notificaciones', [NotificacionController::class, 'index'])
+        ->middleware('can:notificaciones.consultar')
+        ->name('notificaciones.index');
+    Route::post('/notificaciones', [NotificacionController::class, 'store'])
+        ->middleware('can:notificaciones.gestionar')
+        ->name('notificaciones.store');
+    Route::post('/notificaciones/canales/{canal}/resolver', [NotificacionController::class, 'resolver'])
+        ->middleware('can:notificaciones.gestionar')
+        ->name('notificaciones.resolver');
+    Route::post('/notificaciones/procesar-pendientes', [NotificacionController::class, 'procesarPendientes'])
+        ->middleware('can:notificaciones.gestionar')
+        ->name('notificaciones.procesar');
+});

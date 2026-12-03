@@ -12,34 +12,40 @@ use Illuminate\Support\Str;
  */
 class UserFactory extends Factory
 {
-    /**
-     * The current password being used by the factory.
-     */
-    protected static ?string $password;
+    protected static ?string $password = null;
 
     /**
-     * Define the model's default state.
-     *
      * @return array<string, mixed>
      */
     public function definition(): array
     {
         return [
-            'name' => fake()->name(),
-            'email' => fake()->unique()->safeEmail(),
+            'nombre_completo' => fake()->name(),
+            'correo' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
-            'password' => static::$password ??= Hash::make('password'),
+            'password' => static::$password ??= Hash::make('ClavePrueba#2026'),
+            'tipo_usuario' => 'Secretaria',
             'remember_token' => Str::random(10),
         ];
     }
 
-    /**
-     * Indicate that the model's email address should be unverified.
-     */
-    public function unverified(): static
+    public function director(): static
     {
-        return $this->state(fn (array $attributes) => [
-            'email_verified_at' => null,
-        ]);
+        return $this->state(fn (): array => ['tipo_usuario' => 'Director']);
+    }
+
+    public function secretaria(): static
+    {
+        return $this->state(fn (): array => ['tipo_usuario' => 'Secretaria']);
+    }
+
+    public function operador(): static
+    {
+        return $this->state(fn (): array => ['tipo_usuario' => 'Operador']);
+    }
+
+    public function conRol(string $rol): static
+    {
+        return $this->state(fn (): array => ['tipo_usuario' => $rol]);
     }
 }

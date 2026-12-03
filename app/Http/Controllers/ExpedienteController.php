@@ -3,67 +3,72 @@
 namespace App\Http\Controllers;
 
 use App\Models\Alumno;
-use App\Models\ArchivoSistema;
+use App\Models\Expediente;
 use App\Models\User;
-use Carbon\Carbon;
-use Illuminate\Database\Eloquent\Builder;
+use App\Services\AuditoriaAcceso;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ExpedienteController extends Controller
 {
-    /**
-     * Muestra la vista del Expediente Digital con filtrado estricto según el alcance del usuario (OWASP A01).
-     */
+    private const EXTENSIONES_PERMITIDAS = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'doc', 'docx'];
+
+    private const MIMES_INLINE_SEGUROS = [
+        'application/pdf',
+        'image/jpeg',
+        'image/png',
+        'image/webp',
+    ];
+
     public function index(Request $request): Response
     {
-        Gate::authorize('viewAny', ArchivoSistema::class);
+        Gate::authorize('expedientes.consultar');
 
-        /** @var User $user */
-        $user = $request->user();
-        $busqueda = $request->query('busqueda', '');
+        $busqueda = trim((string) $request->query('busqueda', ''));
 
-        $query = ArchivoSistema::with(['alumno' => fn ($q) => $q->select('matricula', 'nombre', 'apellido')]);
-        $alumnosQuery = Alumno::where('activo', 1)->accessibleTo($user);
+        $archivos = Expediente::query()
+            ->with(['alumno.persona'])
+            ->when($busqueda !== '', static function ($query) use ($busqueda): void {
+                $query->where(function ($sub) use ($busqueda): void {
+                    $sub->where('nombre_original', 'LIKE', "%{$busqueda}%")
+                        ->orWhereHas('alumno', static function ($aq) use ($busqueda): void {
+                            $aq->where('matricula', 'LIKE', "%{$busqueda}%")
+                                ->orWhereHas('persona', static fn ($pq) => $pq->where('nombre_completo', 'LIKE', "%{$busqueda}%"));
+                        });
+                });
+            })
+            ->orderByDesc('created_at')
+            ->paginate(15)
+            ->withQueryString()
+            ->through(static fn (Expediente $exp): array => [
+                'id' => $exp->id,
+                'matricula' => $exp->alumno->matricula,
+                'alumno_nombre' => $exp->alumno->persona->nombre_completo,
+                'nombre_original' => $exp->nombre_original,
+                'tipo_mime' => $exp->tipo_mime,
+                'tamano_legible' => self::formatearTamano($exp->tamano_bytes),
+                'fecha_subida' => $exp->created_at?->format('d/m/Y h:i A') ?? '',
+                'ver_url' => route('expedientes.ver', $exp->id),
+                'descargar_url' => route('expedientes.descargar', $exp->id),
+            ]);
 
-        // Los docentes solo visualizan alumnos y expedientes de su grupo asignado
-        if (! $user->isAdmin()) {
-            $query->whereHas('alumno', fn (Builder $alumnos): Builder => $alumnos->accessibleTo($user));
-        }
-
-        if (! empty($busqueda)) {
-            $query->where(function ($q) use ($busqueda) {
-                $q->where('nombre_original', 'LIKE', "%{$busqueda}%")
-                    ->orWhere('matricula', 'LIKE', "%{$busqueda}%")
-                    ->orWhereHas('alumno', function ($sub) use ($busqueda) {
-                        $sub->where('nombre', 'LIKE', "%{$busqueda}%")
-                            ->orWhere('apellido', 'LIKE', "%{$busqueda}%");
-                    });
-            });
-        }
-
-        $archivos = $query->orderBy('fecha_subida', 'desc')->paginate(15)->through(function ($archivo) {
-            $archivo->url = route('expedientes.ver', $archivo->id);
-            $archivo->download_url = route('expedientes.descargar', $archivo->id);
-            $archivo->fecha_formateada = Carbon::parse($archivo->fecha_subida)->format('d/m/Y h:i A');
-
-            $bytes = $archivo->tamano_bytes ?? 0;
-            $unidades = ['B', 'KB', 'MB', 'GB'];
-            $i = 0;
-            while ($bytes >= 1024 && $i < count($unidades) - 1) {
-                $bytes /= 1024;
-                $i++;
-            }
-            $archivo->tamano_legible = round($bytes, 2).' '.$unidades[$i];
-
-            return $archivo;
-        });
-
-        // El selector de alumnos también se limita estrictamente al alcance del docente
-        $alumnos = $alumnosQuery->select('matricula', 'nombre', 'apellido')->orderBy('nombre')->get();
+        $alumnos = Alumno::query()
+            ->where('activo', true)
+            ->with('persona')
+            ->orderBy('matricula')
+            ->get()
+            ->map(static fn (Alumno $a): array => [
+                'matricula' => $a->matricula,
+                'nombre_completo' => $a->persona->nombre_completo,
+            ])
+            ->values()
+            ->all();
 
         return Inertia::render('Expedientes/Index', [
             'archivos' => $archivos,
@@ -72,132 +77,155 @@ class ExpedienteController extends Controller
         ]);
     }
 
-    /**
-     * Sube un nuevo documento confidencial al expediente en almacenamiento privado.
-     * Comprueba autorización respecto al alumno de destino (OWASP A01).
-     */
-    public function store(Request $request)
+    public function store(Request $request): RedirectResponse
     {
-        Gate::authorize('create', ArchivoSistema::class);
+        Gate::authorize('expedientes.gestionar');
 
-        $request->validate([
-            'matricula' => 'required|exists:alumnos,matricula',
-            'archivo' => 'required|file|mimes:pdf,jpg,jpeg,png,doc,docx,zip,rar|max:10240', // Max 10MB
+        $validated = $request->validate([
+            'matricula' => ['required', 'string', 'exists:alumnos,matricula'],
+            'archivo' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,webp,doc,docx', 'max:10240'],
         ], [
-            'archivo.mimes' => 'Solo se permiten archivos PDF, Imágenes, Word o ZIP/RAR.',
-            'archivo.max' => 'El archivo no debe pesar más de 10MB.',
+            'archivo.mimes' => 'Solo se permiten archivos PDF, JPG, PNG, WEBP o Word.',
+            'archivo.max' => 'El documento no debe superar 10 MB.',
         ]);
 
-        /** @var Alumno $alumno */
-        $alumno = Alumno::where('matricula', $request->input('matricula'))->firstOrFail();
-
-        // Validar que el usuario tenga autorización sobre el alumno de destino
-        Gate::authorize('create', [ArchivoSistema::class, $alumno]);
-
-        $file = $request->file('archivo');
-        $ext = strtolower($file->getClientOriginalExtension());
-
-        // Verificación estricta de extensiones permitidas
-        $allowedExtensions = ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx', 'zip', 'rar'];
-        if (! in_array($ext, $allowedExtensions)) {
-            return redirect()->back()->withErrors(['archivo' => 'Tipo de archivo no permitido por políticas de seguridad.']);
+        $alumno = Alumno::query()->where('matricula', $validated['matricula'])->firstOrFail();
+        $archivo = $request->file('archivo');
+        if ($archivo === null) {
+            return redirect()->back()->withErrors(['archivo' => 'Archivo no recibido.']);
         }
 
-        // Generar nombre aleatorio criptográficamente seguro (no predecible)
-        $nombre_servidor = bin2hex(random_bytes(16)).'_'.time().'.'.$ext;
+        $extension = strtolower((string) ($archivo->guessExtension() ?: $archivo->getClientOriginalExtension()));
+        if (! in_array($extension, self::EXTENSIONES_PERMITIDAS, true)) {
+            return redirect()->back()->withErrors(['archivo' => 'Tipo de archivo no autorizado.']);
+        }
 
-        // Guardar físicamente en el disco PRIVADO (local)
-        $file->storeAs('expedientes', $nombre_servidor, 'local');
+        $claveArchivo = bin2hex(random_bytes(16)).'_'.time().'.'.$extension;
+        $archivo->storeAs('expedientes', $claveArchivo, 'local');
 
-        // Registro en BD
-        ArchivoSistema::create([
-            'matricula' => $alumno->matricula,
-            'nombre_original' => $file->getClientOriginalName(),
-            'nombre_servidor' => $nombre_servidor,
-            'tipo_mime' => $file->getMimeType(),
-            'tamano_bytes' => $file->getSize(),
-            'fecha_subida' => Carbon::now(),
+        $rutaReal = Storage::disk('local')->path('expedientes/'.$claveArchivo);
+        $sha256 = is_file($rutaReal) ? (hash_file('sha256', $rutaReal) ?: str_repeat('0', 64)) : str_repeat('0', 64);
+
+        /** @var User|null $actor */
+        $actor = $request->user();
+
+        $expediente = Expediente::query()->create([
+            'alumno_id' => $alumno->id,
+            'nombre_original' => mb_substr($this->limpiarNombreArchivo($archivo->getClientOriginalName()), 0, 255),
+            'clave_archivo' => $claveArchivo,
+            'tipo_mime' => (string) ($archivo->getMimeType() ?: 'application/octet-stream'),
+            'tamano_bytes' => (int) ($archivo->getSize() ?: 0),
+            'sha256' => $sha256,
+            'actor_usuario_id' => $actor?->id,
         ]);
 
-        return redirect()->back()->with('success', 'Documento guardado de forma segura en el expediente digital.');
+        AuditoriaAcceso::registrar(
+            actorUsuarioId: $actor?->id,
+            accion: 'expediente.subido',
+            entidad: 'expedientes',
+            referenciaInterna: "expediente:{$expediente->id}:alumno:{$alumno->matricula}",
+        );
+
+        return redirect()->back()->with('success', 'Documento resguardado en almacenamiento privado.');
     }
 
-    /**
-     * Muestra/transmite de forma segura el documento en el navegador (iframe/visor).
-     */
-    public function ver($id)
+    public function ver(Request $request, Expediente $expediente): BinaryFileResponse
     {
-        /** @var ArchivoSistema $archivo */
-        $archivo = ArchivoSistema::with('alumno')->findOrFail($id);
-        Gate::authorize('view', $archivo);
+        Gate::authorize('expedientes.consultar');
 
-        $safeName = basename($archivo->nombre_servidor);
-        $path = 'expedientes/'.$safeName;
-
-        // 1. Buscar en almacenamiento privado moderno (local)
-        if (Storage::disk('local')->exists($path)) {
-            return response()->file(Storage::disk('local')->path($path), [
-                'Content-Type' => $archivo->tipo_mime ?? 'application/octet-stream',
-                'Content-Disposition' => 'inline; filename="'.addslashes($archivo->nombre_original).'"',
-                'X-Content-Type-Options' => 'nosniff',
-            ]);
+        $rutaRelativa = 'expedientes/'.basename($expediente->clave_archivo);
+        if (! Storage::disk('local')->exists($rutaRelativa)) {
+            abort(404, 'Documento no encontrado en almacenamiento privado.');
         }
 
-        // 2. Compatibilidad con archivos legacy en public sin romperlos
-        if (Storage::disk('public')->exists($path)) {
-            return response()->file(Storage::disk('public')->path($path), [
-                'Content-Type' => $archivo->tipo_mime ?? 'application/octet-stream',
-                'Content-Disposition' => 'inline; filename="'.addslashes($archivo->nombre_original).'"',
-                'X-Content-Type-Options' => 'nosniff',
-            ]);
-        }
+        /** @var User|null $actor */
+        $actor = $request->user();
+        AuditoriaAcceso::registrar(
+            actorUsuarioId: $actor?->id,
+            accion: 'expediente.visto',
+            entidad: 'expedientes',
+            referenciaInterna: "expediente:{$expediente->id}",
+        );
 
-        abort(404, 'El documento solicitado no se encuentra en el servidor.');
+        $nombreSeguro = $this->limpiarNombreArchivo($expediente->nombre_original);
+        $esInline = in_array($expediente->tipo_mime, self::MIMES_INLINE_SEGUROS, true);
+        $disposicion = ($esInline ? 'inline' : 'attachment').'; filename="'.$nombreSeguro.'"';
+
+        return response()->file(Storage::disk('local')->path($rutaRelativa), [
+            'Content-Type' => $esInline ? $expediente->tipo_mime : 'application/octet-stream',
+            'Content-Disposition' => $disposicion,
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
-    /**
-     * Descarga de forma segura el documento del expediente.
-     */
-    public function descargar($id)
+    public function descargar(Request $request, Expediente $expediente): StreamedResponse
     {
-        /** @var ArchivoSistema $archivo */
-        $archivo = ArchivoSistema::with('alumno')->findOrFail($id);
-        Gate::authorize('view', $archivo);
+        Gate::authorize('expedientes.consultar');
 
-        $safeName = basename($archivo->nombre_servidor);
-        $path = 'expedientes/'.$safeName;
-
-        if (Storage::disk('local')->exists($path)) {
-            return Storage::disk('local')->download($path, $archivo->nombre_original);
+        $rutaRelativa = 'expedientes/'.basename($expediente->clave_archivo);
+        if (! Storage::disk('local')->exists($rutaRelativa)) {
+            abort(404, 'Documento no encontrado en almacenamiento privado.');
         }
 
-        if (Storage::disk('public')->exists($path)) {
-            return Storage::disk('public')->download($path, $archivo->nombre_original);
-        }
+        /** @var User|null $actor */
+        $actor = $request->user();
+        AuditoriaAcceso::registrar(
+            actorUsuarioId: $actor?->id,
+            accion: 'expediente.descargado',
+            entidad: 'expedientes',
+            referenciaInterna: "expediente:{$expediente->id}",
+        );
 
-        abort(404, 'El documento solicitado no se encuentra en el servidor.');
+        $nombreSeguro = $this->limpiarNombreArchivo($expediente->nombre_original);
+
+        return Storage::disk('local')->download($rutaRelativa, $nombreSeguro, [
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
-    /**
-     * Elimina un archivo físicamente de ambos discos y de la BD.
-     */
-    public function destroy($id)
+    public function destroy(Request $request, Expediente $expediente): RedirectResponse
     {
-        /** @var ArchivoSistema $archivo */
-        $archivo = ArchivoSistema::findOrFail($id);
-        Gate::authorize('delete', $archivo);
-        $path = 'expedientes/'.$archivo->nombre_servidor;
+        Gate::authorize('expedientes.gestionar');
 
-        if (Storage::disk('local')->exists($path)) {
-            Storage::disk('local')->delete($path);
+        $rutaRelativa = 'expedientes/'.basename($expediente->clave_archivo);
+        if (Storage::disk('local')->exists($rutaRelativa)) {
+            Storage::disk('local')->delete($rutaRelativa);
         }
 
-        if (Storage::disk('public')->exists($path)) {
-            Storage::disk('public')->delete($path);
+        $idEliminado = $expediente->id;
+        $expediente->delete();
+
+        /** @var User|null $actor */
+        $actor = $request->user();
+        AuditoriaAcceso::registrar(
+            actorUsuarioId: $actor?->id,
+            accion: 'expediente.eliminado',
+            entidad: 'expedientes',
+            referenciaInterna: "expediente:{$idEliminado}",
+        );
+
+        return redirect()->back()->with('success', 'Documento eliminado del expediente privado.');
+    }
+
+    private function limpiarNombreArchivo(string $nombre): string
+    {
+        $limpio = preg_replace('/[^\p{L}\p{N}._\- ]/u', '_', basename($nombre)) ?? 'documento';
+
+        return trim($limpio) !== '' ? trim($limpio) : 'documento';
+    }
+
+    private static function formatearTamano(int $bytes): string
+    {
+        $unidades = ['B', 'KB', 'MB', 'GB'];
+        $valor = (float) max(0, $bytes);
+        $indice = 0;
+        while ($valor >= 1024 && $indice < count($unidades) - 1) {
+            $valor /= 1024;
+            $indice++;
         }
 
-        $archivo->delete();
-
-        return redirect()->back()->with('success', 'Documento eliminado correctamente.');
+        return round($valor, 2).' '.$unidades[$indice];
     }
 }

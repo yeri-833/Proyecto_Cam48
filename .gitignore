@@ -26,17 +26,5 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 
-# Database dumps and sensitive backups
-*.sql
-*.bak
-
-# Executables & phar binaries
-*.phar
-
-# Scratch files and test logs
-*_log.txt
-test_*.txt
-test_*.php
-
-# Antigravity/Superpowers embedded repos
-.agents/plugins/
+/storage/mariadb-dev
+/storage/inertia-devtools

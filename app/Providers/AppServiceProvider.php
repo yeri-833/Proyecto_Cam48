@@ -2,14 +2,10 @@
 
 namespace App\Providers;
 
-use App\Models\Alumno;
-use App\Models\ArchivoSistema;
 use App\Models\User;
-use App\Policies\AlumnoPolicy;
-use App\Policies\ArchivoSistemaPolicy;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -17,40 +13,62 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        Vite::prefetch(concurrency: 3);
-        Gate::policy(ArchivoSistema::class, ArchivoSistemaPolicy::class);
-        Gate::policy(Alumno::class, AlumnoPolicy::class);
+        Password::defaults(static function (): Password {
+            return Password::min(10)
+                ->mixedCase()
+                ->numbers()
+                ->symbols();
+        });
 
+        // Capacidades exclusivas de Dirección (respaldadas por docs/security/v149-access-matrix.md)
         foreach ([
-            'admin-access', 'gestionar-usuarios', 'gestionar-permisos',
-            'gestionar-configuracion', 'gestionar-respaldos', 'eliminar-registros',
-            'telegram.sincronizar', 'personal.consultar', 'personal.crear',
-            'personal.actualizar', 'personal.eliminar', 'alumnos.eliminar',
-            'tutores.eliminar', 'historial.eliminar', 'notificaciones.personal',
-            'expedientes.consultar', 'expedientes.gestionar',
-            'eventos.eliminar', 'convocatorias.desconvocar',
+            'admin-access',
+            'gestionar-usuarios',
+            'gestionar-permisos',
+            'gestionar-configuracion',
+            'gestionar-respaldos',
+            'eliminar-registros',
+            'personal.consultar',
+            'personal.crear',
+            'personal.actualizar',
+            'personal.eliminar',
+            'expedientes.consultar',
+            'expedientes.gestionar',
+            'asistencia.manual',
         ] as $ability) {
-            Gate::define($ability, fn (User $user): bool => $user->isDirector());
+            Gate::define($ability, static fn (User $user): bool => $user->isDirector());
         }
 
+        // Capacidades de Dirección y Secretaría
         foreach ([
-            'dashboard.consultar', 'alumnos.consultar', 'alumnos.crear',
-            'alumnos.actualizar', 'tutores.consultar', 'tutores.crear',
-            'tutores.actualizar', 'eventos.consultar', 'eventos.crear',
-            'eventos.actualizar', 'convocatorias.consultar',
+            'dashboard.consultar',
+            'alumnos.consultar',
+            'alumnos.crear',
+            'alumnos.actualizar',
+            'tutores.consultar',
+            'tutores.crear',
+            'tutores.actualizar',
+            'eventos.consultar',
+            'eventos.crear',
+            'eventos.actualizar',
+            'convocatorias.consultar',
             'convocatorias.gestionar',
-            'asistencias.corregir', 'asistencias.manual', 'historial.consultar', 'historial.exportar',
-            'estadisticas.consultar', 'notificaciones.tutores',
-            'credenciales.generar', 'credenciales.imprimir',
+            'historial.consultar',
+            'historial.exportar',
+            'estadisticas.consultar',
+            'credenciales.generar',
+            'credenciales.imprimir',
+            'notificaciones.consultar',
+            'notificaciones.gestionar',
         ] as $ability) {
-            Gate::define($ability, fn (User $user): bool => $user->isDirector() || $user->isSecretaria());
+            Gate::define($ability, static fn (User $user): bool => $user->isDirector() || $user->isSecretaria());
         }
 
+        // Capacidades de Kiosco (Dirección y Operador)
         foreach (['kiosco-access', 'asistencia.escanear', 'asistencias.escanear'] as $ability) {
-            Gate::define($ability, fn (User $user): bool => $user->isDirector() || $user->isOperador());
+            Gate::define($ability, static fn (User $user): bool => $user->isDirector() || $user->isOperador());
         }
 
-        Gate::define('asistencias.registrar', fn (User $user): bool => $user->canonicalRole() !== null);
-        Gate::define('personal-access', fn (User $user): bool => $user->isDirector() || $user->isSecretaria());
+        Gate::define('asistencias.registrar', static fn (User $user): bool => $user->canonicalRole() !== null);
     }
 }

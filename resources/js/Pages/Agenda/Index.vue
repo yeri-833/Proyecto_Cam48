@@ -1,288 +1,610 @@
 <script setup>
-import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, router, useForm } from '@inertiajs/vue3';
-import { ref } from 'vue';
-import Swal from 'sweetalert2';
+import { Head, useForm } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
+import AppIcon from '@/Components/AppIcon.vue';
+import CalendarioEscolar from '@/Components/CalendarioEscolar.vue';
+import AppShell from '@/Layouts/AppShell.vue';
 
 const props = defineProps({
     eventos: {
         type: Array,
         default: () => [],
+    },
+    niveles: {
+        type: Array,
+        default: () => [],
+    },
+    tutores: {
+        type: Array,
+        default: () => [],
+    },
+});
+
+const filtroEstado = ref('todos'); // 'todos' | 'programado' | 'realizado' | 'cancelado'
+const busqueda = ref('');
+const fechaCalendario = ref('');
+
+const conteosEstado = computed(() => {
+    const base = { todos: props.eventos.length, programado: 0, realizado: 0, cancelado: 0 };
+    for (const ev of props.eventos) {
+        if (Object.prototype.hasOwnProperty.call(base, ev.estado)) {
+            base[ev.estado] += 1;
+        }
     }
+    return base;
 });
 
-const mostrarModal = ref(false);
-const modoEdicion = ref(false);
-
-const form = useForm({
-    id: null,
-    nombre_evento: '',
-    fecha_hora: '',
-    ubicacion: ''
+const eventosFiltrados = computed(() => {
+    const q = busqueda.value.trim().toLowerCase();
+    return props.eventos.filter((ev) => {
+        if (filtroEstado.value !== 'todos' && ev.estado !== filtroEstado.value) {
+            return false;
+        }
+        if (fechaCalendario.value && String(ev.fecha_hora || '').slice(0, 10) !== fechaCalendario.value) {
+            return false;
+        }
+        if (!q) return true;
+        return (
+            String(ev.nombre_evento || '').toLowerCase().includes(q) ||
+            String(ev.ubicacion || '').toLowerCase().includes(q) ||
+            String(ev.descripcion || '').toLowerCase().includes(q)
+        );
+    });
 });
 
-const abrirModalNuevo = () => {
-    form.reset();
-    modoEdicion.value = false;
-    mostrarModal.value = true;
+const porcentajeAsistencia = (ev) => {
+    if (!ev.convocados_count || ev.convocados_count <= 0) return 0;
+    return Math.min(100, Math.round((ev.asistentes_count / ev.convocados_count) * 100));
 };
 
-const abrirModalEditar = (evento) => {
-    form.id = evento.id;
-    form.nombre_evento = evento.nombre_evento;
-    // Format to YYYY-MM-DDTHH:MM for datetime-local input
-    form.fecha_hora = new Date(evento.fecha_hora).toISOString().slice(0, 16);
-    form.ubicacion = evento.ubicacion;
-    modoEdicion.value = true;
-    mostrarModal.value = true;
+const fechaPorDefectoLocal = () => {
+    const d = new Date(Date.now() + 60 * 60 * 1000);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`;
+};
+
+const modalEvento = ref(false);
+const eventoEditando = ref(null);
+
+const formEvento = useForm({
+    nombre_evento: '',
+    fecha_hora: '',
+    ubicacion: '',
+    descripcion: '',
+    estado: 'programado',
+    _method: 'post',
+});
+
+const abrirNuevo = (fechaIso = '') => {
+    eventoEditando.value = null;
+    formEvento.clearErrors();
+    formEvento.reset();
+    const fechaValida = typeof fechaIso === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(fechaIso);
+    formEvento.fecha_hora = fechaValida ? `${fechaIso}T09:00` : fechaPorDefectoLocal();
+    formEvento.estado = 'programado';
+    formEvento._method = 'post';
+    modalEvento.value = true;
+};
+
+const abrirEditar = (ev) => {
+    eventoEditando.value = ev;
+    formEvento.clearErrors();
+    formEvento.nombre_evento = ev.nombre_evento;
+    formEvento.fecha_hora = ev.fecha_hora;
+    formEvento.ubicacion = ev.ubicacion || '';
+    formEvento.descripcion = ev.descripcion || '';
+    formEvento.estado = ev.estado || 'programado';
+    formEvento._method = 'put';
+    modalEvento.value = true;
 };
 
 const guardarEvento = () => {
-    form.post(route('eventos.store'), {
+    const url = eventoEditando.value ? `/eventos/${eventoEditando.value.id}` : '/eventos';
+    formEvento.post(url, {
+        preserveScroll: true,
         onSuccess: () => {
-            mostrarModal.value = false;
-            Swal.fire({
-                title: '¡Guardado!',
-                text: 'El evento se ha agendado exitosamente.',
-                icon: 'success',
-                toast: true,
-                position: 'top-end',
-                showConfirmButton: false,
-                timer: 3000,
-                customClass: { popup: 'rounded-2xl' }
-            });
-        }
+            modalEvento.value = false;
+        },
     });
 };
 
-const cancelarEvento = (id) => {
-    Swal.fire({
-        title: '¿Cancelar evento?',
-        text: "Se eliminará de la agenda para todos los usuarios.",
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonColor: '#ef4444',
-        cancelButtonColor: '#64748b',
-        confirmButtonText: 'Sí, cancelar',
-        cancelButtonText: 'No, mantener',
-        customClass: {
-            popup: 'swal2-popup',
-            confirmButton: 'bg-rose-600 text-white font-bold px-5 py-2.5 rounded-xl',
-            cancelButton: 'btn-ghost'
-        }
-    }).then((result) => {
-        if (result.isConfirmed) {
-            router.delete(route('eventos.destroy', id));
-        }
+const modalConvocar = ref(false);
+const eventoConvocatoria = ref(null);
+const formConvocar = useForm({
+    alcance: 'todos',
+    nivel_educativo: '',
+    grado: '',
+    grupo: '',
+    tutores_ids: [],
+});
+
+const abrirConvocar = (ev) => {
+    eventoConvocatoria.value = ev;
+    formConvocar.clearErrors();
+    formConvocar.reset();
+    formConvocar.alcance = 'todos';
+    modalConvocar.value = true;
+};
+
+const enviarConvocatoria = () => {
+    if (!eventoConvocatoria.value) return;
+    formConvocar.post(`/eventos/${eventoConvocatoria.value.id}/convocar`, {
+        preserveScroll: true,
+        onSuccess: () => {
+            modalConvocar.value = false;
+        },
     });
+};
+
+// Modal "Ver asistentes" (consume GET /eventos/{id}/convocatorias)
+const modalAsistentes = ref(false);
+const cargandoAsistentes = ref(false);
+const errorAsistentes = ref('');
+const eventoAsistentes = ref(null);
+const listaConvocatorias = ref([]);
+const filtroAsistentes = ref('todos'); // 'todos' | 'asistio' | 'pendiente'
+
+const convocatoriasFiltradas = computed(() => {
+    if (filtroAsistentes.value === 'asistio') {
+        return listaConvocatorias.value.filter((c) => c.asistio);
+    }
+    if (filtroAsistentes.value === 'pendiente') {
+        return listaConvocatorias.value.filter((c) => !c.asistio);
+    }
+    return listaConvocatorias.value;
+});
+
+const resumenAsistentes = computed(() => {
+    const total = listaConvocatorias.value.length;
+    const asistieron = listaConvocatorias.value.filter((c) => c.asistio).length;
+    return { total, asistieron, pendientes: Math.max(0, total - asistieron) };
+});
+
+const abrirAsistentes = async (ev) => {
+    eventoAsistentes.value = ev;
+    listaConvocatorias.value = [];
+    errorAsistentes.value = '';
+    filtroAsistentes.value = 'todos';
+    modalAsistentes.value = true;
+    cargandoAsistentes.value = true;
+
+    try {
+        const res = await fetch(`/eventos/${ev.id}/convocatorias`, {
+            credentials: 'same-origin',
+            headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        });
+        if (!res.ok) {
+            throw new Error('No se pudo cargar la lista de convocados.');
+        }
+        const data = await res.json();
+        listaConvocatorias.value = Array.isArray(data.convocatorias) ? data.convocatorias : [];
+    } catch {
+        errorAsistentes.value = 'No se pudo consultar la lista de asistencia de este evento.';
+    } finally {
+        cargandoAsistentes.value = false;
+    }
+};
+
+const cerrarModales = () => {
+    modalEvento.value = false;
+    modalConvocar.value = false;
+    modalAsistentes.value = false;
 };
 </script>
 
 <template>
-    <Head title="Agenda Escolar — FamilyLock" />
+    <div @keydown.escape="cerrarModales">
+        <Head title="Agenda y Eventos" />
 
-    <AuthenticatedLayout>
-        <Teleport to="#portal-header-title" v-if="$el">
-            <h1 class="font-display font-black text-lg text-slate-900 dark:text-white">Agenda Escolar</h1>
-        </Teleport>
-
-        <div class="p-6 md:p-8 max-w-5xl mx-auto">
-            
-            <!-- Page Header -->
-            <div class="mb-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <div>
-                    <h1 class="font-display font-black text-2xl sm:text-3xl text-slate-900 dark:text-white tracking-tight">
-                        Agenda <span class="text-gradient-primary">Escolar</span>
-                    </h1>
-                    <p class="text-slate-500 dark:text-slate-400 font-medium text-xs sm:text-sm mt-1">
-                        Calendario de actividades institucionales, reuniones de padres y suspensiones.
-                    </p>
-                </div>
-                
-                <button @click="abrirModalNuevo" class="btn-premium flex items-center gap-2">
-                    <i class="fas fa-calendar-plus text-xs"></i> 
-                    <span>Nuevo Evento</span>
-                </button>
-            </div>
-
-            <!-- Listado de Eventos (Apple Calendar Timeline) -->
-            <div class="premium-card-static p-6 sm:p-8">
-                
-                <!-- Empty State -->
-                <div v-if="eventos.length === 0" class="py-16 text-center">
-                    <div class="w-16 h-16 rounded-2xl bg-sky-50 dark:bg-sky-500/10 text-sky-500 flex items-center justify-center text-3xl mx-auto mb-4">
-                        <i class="far fa-calendar-alt"></i>
+        <AppShell>
+            <div class="p-4 sm:p-6 md:p-8 max-w-7xl mx-auto space-y-6">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <h1 class="font-display font-black text-2xl sm:text-3xl text-slate-900 dark:text-white tracking-tight text-balance">
+                            Agenda de <span class="text-gradient-primary">Eventos</span>
+                        </h1>
+                        <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+                            Programa juntas, convoca tutores y consulta en vivo quién ya registró asistencia con su QR.
+                        </p>
                     </div>
-                    <h3 class="text-lg font-bold text-slate-800 dark:text-slate-100 font-display">No hay eventos agendados</h3>
-                    <p class="text-slate-400 text-xs mt-1 max-w-sm mx-auto">
-                        La agenda escolar está despejada. Agrega actividades con el botón superior.
-                    </p>
-                </div>
-
-                <!-- Event Cards Timeline -->
-                <div v-else class="space-y-4">
-                    <div 
-                        v-for="evento in eventos" 
-                        :key="evento.id" 
-                        class="p-5 rounded-2xl border transition-all duration-200 group flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                        :class="evento.es_hoy 
-                            ? 'bg-sky-500/[0.06] border-sky-400/40 shadow-sm' 
-                            : 'bg-white/60 dark:bg-slate-800/40 border-slate-200/70 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/20'"
-                    >
-                        <div class="flex items-start gap-4">
-                            <!-- Date Icon Pill -->
-                            <div 
-                                class="w-12 h-12 rounded-2xl flex flex-col items-center justify-center shrink-0 border text-center shadow-xs"
-                                :class="evento.es_hoy 
-                                    ? 'bg-sky-500 text-white border-sky-400 shadow-sky-500/30' 
-                                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700'"
-                            >
-                                <span class="text-[9px] uppercase font-bold tracking-wider leading-none">
-                                    {{ new Date(evento.fecha_hora).toLocaleDateString('es-MX', { month: 'short' }) }}
-                                </span>
-                                <span class="text-base font-black leading-tight mt-0.5 font-display">
-                                    {{ new Date(evento.fecha_hora).getDate() }}
-                                </span>
-                            </div>
-
-                            <!-- Title & Info -->
-                            <div>
-                                <div class="flex items-center gap-2 mb-1">
-                                    <span 
-                                        v-if="evento.es_hoy" 
-                                        class="px-2 py-0.5 rounded-md bg-sky-500 text-white text-[9px] font-black uppercase tracking-wider"
-                                    >
-                                        Hoy
-                                    </span>
-                                    <span class="text-xs text-slate-400 font-medium">
-                                        {{ evento.fecha_formateada }}
-                                    </span>
-                                </div>
-
-                                <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 uppercase tracking-tight">
-                                    {{ evento.nombre_evento }}
-                                </h3>
-
-                                <div class="flex flex-wrap items-center gap-3 mt-1.5 text-xs text-slate-500 dark:text-slate-400 font-medium">
-                                    <span class="flex items-center gap-1.5">
-                                        <i class="far fa-clock text-sky-500"></i>
-                                        <span>{{ evento.hora_formateada }}</span>
-                                    </span>
-                                    <span v-if="evento.ubicacion" class="flex items-center gap-1.5">
-                                        <i class="fas fa-map-pin text-slate-400"></i>
-                                        <span>{{ evento.ubicacion }}</span>
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Actions -->
-                        <div class="flex items-center gap-1.5 self-end sm:self-center">
-                            <button 
-                                @click="abrirModalEditar(evento)" 
-                                class="table-action-btn bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-primary hover:text-white"
-                                title="Editar Evento"
-                                aria-label="Editar Evento"
-                            >
-                                <i class="fas fa-pen text-xs"></i>
-                            </button>
-                            <button 
-                                @click="cancelarEvento(evento.id)" 
-                                class="table-action-btn bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-rose-600 hover:text-white"
-                                title="Cancelar Evento"
-                                aria-label="Cancelar Evento"
-                            >
-                                <i class="fas fa-trash-alt text-xs"></i>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-            </div>
-
-        </div>
-
-        <!-- Modal Nuevo / Editar Evento (Apple Modal) -->
-        <div v-if="mostrarModal" class="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <div class="fixed inset-0 bg-slate-950/65 backdrop-blur-md" @click="mostrarModal = false"></div>
-
-            <div class="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-white/60 dark:border-white/10 overflow-hidden z-10 flex flex-col">
-                <div class="modal-accent-bar"></div>
-
-                <div class="p-5 border-b border-slate-200/70 dark:border-white/[0.08] flex justify-between items-center bg-slate-50/50 dark:bg-slate-900/50">
-                    <h3 class="font-display font-black text-base text-slate-900 dark:text-white tracking-tight">
-                        {{ modoEdicion ? 'Editar Evento' : 'Agendar Nuevo Evento' }}
-                    </h3>
-                    <button 
-                        @click="mostrarModal = false" 
-                        class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition-all"
-                        aria-label="Cerrar modal"
-                    >
-                        <i class="fas fa-times text-sm"></i>
+                    <button type="button" class="btn-premium self-start sm:self-auto" @click="abrirNuevo">
+                        <AppIcon name="plus" size="w-4 h-4" />
+                        <span>Nuevo Evento</span>
                     </button>
                 </div>
 
-                <form @submit.prevent="guardarEvento" class="p-5 space-y-4">
-                    <div>
-                        <label class="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5 block">
-                            Título del Evento *
-                        </label>
-                        <input 
-                            type="text" 
-                            v-model="form.nombre_evento" 
-                            class="input-premium w-full uppercase" 
-                            placeholder="Ej. Junta General de Padres" 
-                            required 
-                            autofocus
-                        />
-                        <p v-if="form.errors.nombre_evento" class="text-rose-500 text-xs font-semibold mt-1">
-                            {{ form.errors.nombre_evento }}
-                        </p>
-                    </div>
-
-                    <div>
-                        <label class="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5 block">
-                            Fecha y Hora *
-                        </label>
-                        <input 
-                            type="datetime-local" 
-                            v-model="form.fecha_hora" 
-                            class="input-premium w-full cursor-pointer" 
-                            required
-                        />
-                        <p v-if="form.errors.fecha_hora" class="text-rose-500 text-xs font-semibold mt-1">
-                            {{ form.errors.fecha_hora }}
-                        </p>
-                    </div>
-
-                    <div>
-                        <label class="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5 block">
-                            Ubicación o Lugar
-                        </label>
-                        <input 
-                            type="text" 
-                            v-model="form.ubicacion" 
-                            class="input-premium w-full" 
-                            placeholder="Ej. Aula Magna, Patio Cívico"
-                        />
-                        <p v-if="form.errors.ubicacion" class="text-rose-500 text-xs font-semibold mt-1">
-                            {{ form.errors.ubicacion }}
-                        </p>
-                    </div>
-
-                    <div class="pt-4 border-t border-slate-200/70 dark:border-white/[0.08] flex justify-end gap-3">
-                        <button type="button" @click="mostrarModal = false" class="btn-ghost">
-                            Cancelar
-                        </button>
-                        <button type="submit" :disabled="form.processing" class="btn-premium">
-                            <i class="fas fa-circle-notch fa-spin text-xs" v-if="form.processing"></i>
-                            <i class="fas fa-check text-xs" v-else></i>
-                            <span>{{ modoEdicion ? 'Actualizar Evento' : 'Agendar Evento' }}</span>
+                <!-- Barra de filtros rápidos y buscador -->
+                <div class="premium-card-static p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div class="flex flex-wrap gap-1.5">
+                        <button
+                            v-for="est in [
+                                { id: 'todos', label: 'Todos' },
+                                { id: 'programado', label: 'Programados' },
+                                { id: 'realizado', label: 'Realizados' },
+                                { id: 'cancelado', label: 'Cancelados' },
+                            ]"
+                            :key="est.id"
+                            type="button"
+                            :aria-pressed="filtroEstado === est.id"
+                            :class="filtroEstado === est.id ? 'filter-chip filter-chip-active' : 'filter-chip'"
+                            @click="filtroEstado = est.id"
+                        >
+                            <span>{{ est.label }}</span>
+                            <span class="font-mono text-[11px] tabular-nums ml-1">({{ conteosEstado[est.id] }})</span>
                         </button>
                     </div>
-                </form>
+
+                    <div class="relative w-full lg:w-72">
+                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                            <AppIcon name="search" size="w-4 h-4" />
+                        </span>
+                        <input
+                            v-model="busqueda"
+                            type="search"
+                            aria-label="Buscar eventos por nombre o ubicación"
+                            placeholder="Buscar evento o ubicación..."
+                            class="input-premium w-full pl-10 pr-9 py-2 text-xs"
+                        />
+                        <button
+                            v-if="busqueda"
+                            type="button"
+                            class="absolute inset-y-0 right-0 px-3 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                            aria-label="Limpiar búsqueda"
+                            @click="busqueda = ''"
+                        >
+                            <AppIcon name="x" size="w-4 h-4" />
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    <!-- Calendario escolar mensual interactivo -->
+                    <div class="lg:col-span-4 lg:sticky lg:top-6">
+                        <CalendarioEscolar
+                            :eventos="eventos"
+                            :fecha-seleccionada="fechaCalendario"
+                            @select-date="fechaCalendario = $event"
+                            @create-on-date="abrirNuevo($event)"
+                        />
+                    </div>
+
+                    <!-- Lista de eventos filtrada -->
+                    <div class="lg:col-span-8 space-y-5">
+                        <div v-auto-animate class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+                            <article
+                                v-for="ev in eventosFiltrados"
+                                :key="ev.id"
+                                class="premium-card p-5 flex flex-col justify-between gap-4"
+                            >
+                        <div class="space-y-2.5">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span :class="ev.estado === 'programado' ? 'badge badge-blue' : ev.estado === 'realizado' ? 'badge badge-emerald' : 'badge badge-red'">
+                                        {{ ev.estado === 'programado' ? 'Programado' : ev.estado === 'realizado' ? 'Realizado' : 'Cancelado' }}
+                                    </span>
+                                    <span v-if="ev.es_proximo" class="badge badge-amber">Próximo</span>
+                                </div>
+                                <button
+                                    type="button"
+                                    class="btn-icon"
+                                    :aria-label="`Editar evento ${ev.nombre_evento}`"
+                                    title="Editar evento"
+                                    @click="abrirEditar(ev)"
+                                >
+                                    <AppIcon name="edit" size="w-4 h-4" />
+                                </button>
+                            </div>
+
+                            <h2 class="font-display font-black text-lg text-slate-900 dark:text-white leading-snug">
+                                {{ ev.nombre_evento }}
+                            </h2>
+
+                            <div class="flex flex-wrap gap-3 text-xs text-slate-600 dark:text-slate-300">
+                                <span class="inline-flex items-center gap-1.5 tabular-nums">
+                                    <AppIcon name="clock" size="w-3.5 h-3.5 text-sky-500" />
+                                    {{ ev.fecha_legible }}
+                                </span>
+                                <span v-if="ev.ubicacion" class="inline-flex items-center gap-1.5">
+                                    <AppIcon name="map-pin" size="w-3.5 h-3.5 text-amber-500" />
+                                    {{ ev.ubicacion }}
+                                </span>
+                            </div>
+
+                            <p v-if="ev.descripcion" class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                                {{ ev.descripcion }}
+                            </p>
+
+                            <!-- Barra visual de asistencia a la junta -->
+                            <div class="pt-1 space-y-1.5">
+                                <div class="flex items-center justify-between text-xs">
+                                    <span class="text-slate-600 dark:text-slate-300">
+                                        Convocados: <strong class="tabular-nums">{{ ev.convocados_count }}</strong> ·
+                                        Asistentes: <strong class="tabular-nums text-emerald-600 dark:text-emerald-400">{{ ev.asistentes_count }}</strong>
+                                    </span>
+                                    <span v-if="ev.convocados_count > 0" class="font-mono font-bold text-xs text-emerald-700 dark:text-emerald-400 tabular-nums">
+                                        {{ porcentajeAsistencia(ev) }}%
+                                    </span>
+                                </div>
+                                <div v-if="ev.convocados_count > 0" class="h-1.5 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                                    <div
+                                        class="h-full rounded-full bg-emerald-500 transition-[width] duration-300"
+                                        :style="{ width: `${porcentajeAsistencia(ev)}%` }"
+                                    ></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="pt-3 border-t border-slate-200/70 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
+                            <button
+                                type="button"
+                                class="btn-ghost text-xs min-h-[44px] px-3 py-1.5"
+                                :aria-label="`Ver lista de convocados de ${ev.nombre_evento}`"
+                                @click="abrirAsistentes(ev)"
+                            >
+                                <AppIcon name="list-checks" size="w-3.5 h-3.5" />
+                                <span>Ver lista ({{ ev.convocados_count }})</span>
+                            </button>
+                            <button
+                                type="button"
+                                class="btn-secondary text-xs min-h-[44px] py-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                                :disabled="ev.estado !== 'programado'"
+                                :title="ev.estado !== 'programado' ? 'Solo disponible para eventos programados' : 'Convocar tutores'"
+                                :aria-label="`Convocar tutores a ${ev.nombre_evento}`"
+                                @click="abrirConvocar(ev)"
+                            >
+                                <AppIcon name="users" size="w-3.5 h-3.5" />
+                                <span>Convocar tutores</span>
+                            </button>
+                        </div>
+                    </article>
+                </div>
+
+                        <div v-if="eventosFiltrados.length === 0" class="premium-card-static p-10 text-center space-y-3">
+                            <p class="font-bold text-slate-700 dark:text-slate-200">
+                                {{ eventos.length === 0 ? 'No hay eventos programados' : 'Sin eventos que coincidan con el filtro' }}
+                            </p>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">
+                                {{ eventos.length === 0 ? 'Crea el primer evento escolar para habilitar convocatorias y detección automática por QR.' : 'Prueba mostrando todos los estados, otra fecha del calendario o limpiando la búsqueda.' }}
+                            </p>
+                            <div class="pt-1 flex justify-center gap-2">
+                                <button
+                                    v-if="eventos.length > 0"
+                                    type="button"
+                                    class="btn-ghost text-xs"
+                                    @click="filtroEstado = 'todos'; busqueda = ''; fechaCalendario = ''"
+                                >
+                                    Ver todos los eventos
+                                </button>
+                                <button
+                                    v-if="fechaCalendario"
+                                    type="button"
+                                    class="btn-premium text-xs"
+                                    @click="abrirNuevo(fechaCalendario)"
+                                >
+                                    <AppIcon name="plus" size="w-4 h-4" />
+                                    <span>Programar el {{ fechaCalendario }}</span>
+                                </button>
+                                <button v-else-if="eventos.length === 0" type="button" class="btn-premium text-xs" @click="abrirNuevo()">
+                                    <AppIcon name="plus" size="w-4 h-4" />
+                                    <span>Programar primer evento</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
-        </div>
+        </AppShell>
 
-    </AuthenticatedLayout>
+        <!-- Modal crear/editar evento -->
+        <Transition name="modal-pop">
+            <div v-if="modalEvento" class="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+                <div class="fixed inset-0 bg-slate-950/65 backdrop-blur-md" @click="modalEvento = false"></div>
+                <div class="modal-panel relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-white/60 dark:border-white/10 overflow-hidden z-10">
+                    <div class="p-5 border-b border-slate-200/70 dark:border-white/[0.08] flex justify-between items-center">
+                        <h3 class="font-display font-black text-lg text-slate-900 dark:text-white">
+                            {{ eventoEditando ? 'Editar Evento' : 'Programar Nuevo Evento' }}
+                        </h3>
+                        <button type="button" class="btn-icon" aria-label="Cerrar" @click="modalEvento = false">
+                            <AppIcon name="x" size="w-5 h-5" />
+                        </button>
+                    </div>
+
+                    <form class="p-5 space-y-4" @submit.prevent="guardarEvento">
+                        <div>
+                            <label for="ev-nombre" class="field-label">Nombre del evento *</label>
+                            <input id="ev-nombre" v-model="formEvento.nombre_evento" type="text" class="input-premium w-full" placeholder="Ej. Junta Trimestral de Padres" required />
+                            <p v-if="formEvento.errors.nombre_evento" class="field-error">{{ formEvento.errors.nombre_evento }}</p>
+                        </div>
+                        <div>
+                            <label for="ev-fecha" class="field-label">Fecha y hora *</label>
+                            <input id="ev-fecha" v-model="formEvento.fecha_hora" type="datetime-local" class="input-premium w-full" required />
+                            <p v-if="formEvento.errors.fecha_hora" class="field-error">{{ formEvento.errors.fecha_hora }}</p>
+                        </div>
+                        <div>
+                            <label for="ev-ubicacion" class="field-label">Ubicación</label>
+                            <input id="ev-ubicacion" v-model="formEvento.ubicacion" type="text" class="input-premium w-full" placeholder="Ej. Auditorio CAM #48" />
+                        </div>
+                        <div>
+                            <label for="ev-desc" class="field-label">Descripción</label>
+                            <textarea id="ev-desc" v-model="formEvento.descripcion" rows="2" class="input-premium w-full resize-none" placeholder="Temas a tratar o indicaciones para familias..."></textarea>
+                        </div>
+                        <div v-if="eventoEditando">
+                            <label for="ev-estado" class="field-label">Estado</label>
+                            <select id="ev-estado" v-model="formEvento.estado" class="input-premium w-full">
+                                <option value="programado">Programado</option>
+                                <option value="realizado">Realizado</option>
+                                <option value="cancelado">Cancelado</option>
+                            </select>
+                        </div>
+                        <div class="pt-3 border-t border-slate-200/70 dark:border-white/[0.08] flex justify-end gap-2">
+                            <button type="button" class="btn-ghost" @click="modalEvento = false">Cancelar</button>
+                            <button type="submit" :disabled="formEvento.processing" class="btn-premium">
+                                {{ formEvento.processing ? 'Guardando...' : 'Guardar' }}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </Transition>
+
+        <!-- Modal convocar tutores -->
+        <Transition name="modal-pop">
+            <div v-if="modalConvocar" class="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+                <div class="fixed inset-0 bg-slate-950/65 backdrop-blur-md" @click="modalConvocar = false"></div>
+                <div class="modal-panel relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-white/60 dark:border-white/10 overflow-hidden z-10">
+                    <div class="p-5 border-b border-slate-200/70 dark:border-white/[0.08] flex justify-between items-center">
+                        <h3 class="font-display font-black text-base text-slate-900 dark:text-white">
+                            Convocar a: {{ eventoConvocatoria?.nombre_evento }}
+                        </h3>
+                        <button type="button" class="btn-icon" aria-label="Cerrar" @click="modalConvocar = false">
+                            <AppIcon name="x" size="w-5 h-5" />
+                        </button>
+                    </div>
+
+                    <form class="p-5 space-y-4" @submit.prevent="enviarConvocatoria">
+                        <div>
+                            <label for="conv-alcance" class="field-label">Alcance de convocatoria</label>
+                            <select id="conv-alcance" v-model="formConvocar.alcance" class="input-premium w-full">
+                                <option value="todos">Todos los tutores activos</option>
+                                <option value="nivel">Por nivel educativo / grupo</option>
+                                <option value="seleccion">Selección manual de tutores</option>
+                            </select>
+                        </div>
+
+                        <div v-if="formConvocar.alcance === 'nivel'" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                                <label for="conv-nivel" class="field-label">Nivel</label>
+                                <select id="conv-nivel" v-model="formConvocar.nivel_educativo" class="input-premium w-full">
+                                    <option value="">Cualquiera</option>
+                                    <option v-for="n in niveles" :key="n" :value="n">{{ n }}</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="conv-grado" class="field-label">Grado</label>
+                                <input id="conv-grado" v-model="formConvocar.grado" type="text" class="input-premium w-full" placeholder="Ej. 3" />
+                            </div>
+                            <div>
+                                <label for="conv-grupo" class="field-label">Grupo</label>
+                                <input id="conv-grupo" v-model="formConvocar.grupo" type="text" class="input-premium w-full uppercase" placeholder="Ej. A" />
+                            </div>
+                        </div>
+
+                        <div v-if="formConvocar.alcance === 'seleccion'" class="max-h-48 overflow-y-auto space-y-2 border border-slate-200 dark:border-white/10 rounded-2xl p-3">
+                            <label
+                                v-for="t in tutores"
+                                :key="t.id"
+                                class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200 cursor-pointer"
+                            >
+                                <input v-model="formConvocar.tutores_ids" type="checkbox" :value="t.id" class="rounded border-slate-300 text-sky-600" />
+                                <span>{{ t.nombre_completo }}</span>
+                            </label>
+                        </div>
+
+                        <p class="rounded-2xl bg-sky-50/90 dark:bg-sky-500/10 border border-sky-200/80 dark:border-sky-400/20 px-3.5 py-2.5 text-xs text-sky-900 dark:text-sky-200">
+                            Los tutores convocados usarán su credencial QR habitual: al escanearla en el kiosco el día de la junta, la asistencia se vinculará automáticamente a este evento sin selección manual.
+                        </p>
+
+                        <div class="pt-3 border-t border-slate-200/70 dark:border-white/[0.08] flex justify-end gap-2">
+                            <button type="button" class="btn-ghost" @click="modalConvocar = false">Cancelar</button>
+                            <button type="submit" :disabled="formConvocar.processing" class="btn-premium">
+                                {{ formConvocar.processing ? 'Generando...' : 'Generar convocatoria' }}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </Transition>
+
+        <!-- Modal ver lista de convocados y asistentes -->
+        <Transition name="modal-pop">
+            <div v-if="modalAsistentes" class="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+                <div class="fixed inset-0 bg-slate-950/65 backdrop-blur-md" @click="modalAsistentes = false"></div>
+                <div class="modal-panel relative w-full max-w-xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-white/60 dark:border-white/10 overflow-hidden z-10 max-h-[88vh] flex flex-col">
+                    <div class="p-5 border-b border-slate-200/70 dark:border-white/[0.08] flex justify-between items-start gap-3">
+                        <div class="min-w-0">
+                            <h3 class="font-display font-black text-base text-slate-900 dark:text-white truncate">
+                                Lista de asistencia: {{ eventoAsistentes?.nombre_evento }}
+                            </h3>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                                {{ resumenAsistentes.asistieron }} de {{ resumenAsistentes.total }} tutores presentes
+                            </p>
+                        </div>
+                        <button type="button" class="btn-icon shrink-0" aria-label="Cerrar" @click="modalAsistentes = false">
+                            <AppIcon name="x" size="w-5 h-5" />
+                        </button>
+                    </div>
+
+                    <div class="p-4 border-b border-slate-200/70 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2 bg-slate-50/60 dark:bg-slate-900/50">
+                        <div class="flex flex-wrap gap-1.5">
+                            <button
+                                type="button"
+                                :class="filtroAsistentes === 'todos' ? 'filter-chip filter-chip-active' : 'filter-chip'"
+                                @click="filtroAsistentes = 'todos'"
+                            >
+                                Todos ({{ resumenAsistentes.total }})
+                            </button>
+                            <button
+                                type="button"
+                                :class="filtroAsistentes === 'asistio' ? 'filter-chip filter-chip-active' : 'filter-chip'"
+                                @click="filtroAsistentes = 'asistio'"
+                            >
+                                Asistieron ({{ resumenAsistentes.asistieron }})
+                            </button>
+                            <button
+                                type="button"
+                                :class="filtroAsistentes === 'pendiente' ? 'filter-chip filter-chip-active' : 'filter-chip'"
+                                @click="filtroAsistentes = 'pendiente'"
+                            >
+                                Pendientes ({{ resumenAsistentes.pendientes }})
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="overflow-y-auto custom-scroll flex-1 divide-y divide-slate-200/70 dark:divide-white/[0.06]">
+                        <div v-if="cargandoAsistentes" class="p-8 text-center text-xs text-slate-500">
+                            Cargando lista de convocados...
+                        </div>
+                        <div v-else-if="errorAsistentes" class="p-8 text-center text-xs text-rose-600 dark:text-rose-400 font-semibold">
+                            {{ errorAsistentes }}
+                        </div>
+                        <template v-else>
+                            <div
+                                v-for="item in convocatoriasFiltradas"
+                                :key="item.id"
+                                class="p-4 flex items-center justify-between gap-3"
+                            >
+                                <div class="min-w-0">
+                                    <p class="font-bold text-xs text-slate-900 dark:text-white uppercase truncate">
+                                        {{ item.tutor_nombre }}
+                                    </p>
+                                    <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                        <span v-if="item.tutor_telefono">Tel: {{ item.tutor_telefono }}</span>
+                                        <span v-if="item.alumno_nombre"> · Alumno: {{ item.alumno_nombre }}</span>
+                                    </p>
+                                </div>
+                                <span
+                                    class="shrink-0"
+                                    :class="item.asistio ? 'badge badge-emerald' : 'badge badge-amber'"
+                                >
+                                    {{ item.asistio ? 'Asistió' : 'Pendiente' }}
+                                </span>
+                            </div>
+
+                            <div v-if="convocatoriasFiltradas.length === 0" class="p-8 text-center text-xs text-slate-500 space-y-2">
+                                <p>{{ listaConvocatorias.length === 0 ? 'Aún no hay tutores convocados a esta junta.' : 'No hay tutores en este filtro.' }}</p>
+                                <button
+                                    v-if="listaConvocatorias.length === 0 && eventoAsistentes"
+                                    type="button"
+                                    class="btn-secondary text-xs"
+                                    @click="modalAsistentes = false; abrirConvocar(eventoAsistentes)"
+                                >
+                                    Convocar tutores ahora
+                                </button>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </div>
+        </Transition>
+    </div>
 </template>

@@ -2,23 +2,18 @@
 
 namespace App\Models;
 
-use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
 /**
- * Modelo para la tabla `evento_convocatorias`.
- * Gestiona la convocatoria explícita de tutores a eventos/juntas escolares
- * y la verificación de su asistencia presencial.
- *
- * @property int $id PK
- * @property int $evento_id FK → eventos.id
- * @property int $tutor_id FK → tutores.id
- * @property string|null $alumno_matricula FK → alumnos.matricula
- * @property string|null $canal_notificacion (telegram, whatsapp, presencial)
+ * @property int $id
+ * @property int $evento_id
+ * @property int $tutor_id
+ * @property int|null $alumno_id
  * @property bool $notificado
  * @property bool $asistio
- * @property Carbon|null $fecha_asistencia
+ * @property Carbon|null $asistio_en
  * @property-read Evento $evento
  * @property-read Tutor $tutor
  * @property-read Alumno|null $alumno
@@ -30,31 +25,45 @@ class EventoConvocatoria extends Model
     protected $fillable = [
         'evento_id',
         'tutor_id',
-        'alumno_matricula',
-        'canal_notificacion',
+        'alumno_id',
         'notificado',
         'asistio',
-        'fecha_asistencia',
+        'asistio_en',
     ];
 
-    protected $casts = [
-        'notificado' => 'boolean',
-        'asistio' => 'boolean',
-        'fecha_asistencia' => 'datetime',
-    ];
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'notificado' => 'boolean',
+            'asistio' => 'boolean',
+            'asistio_en' => 'datetime',
+        ];
+    }
 
+    /**
+     * @return BelongsTo<Evento, $this>
+     */
     public function evento(): BelongsTo
     {
         return $this->belongsTo(Evento::class, 'evento_id');
     }
 
+    /**
+     * @return BelongsTo<Tutor, $this>
+     */
     public function tutor(): BelongsTo
     {
         return $this->belongsTo(Tutor::class, 'tutor_id');
     }
 
+    /**
+     * @return BelongsTo<Alumno, $this>
+     */
     public function alumno(): BelongsTo
     {
-        return $this->belongsTo(Alumno::class, 'alumno_matricula', 'matricula');
+        return $this->belongsTo(Alumno::class, 'alumno_id');
     }
 }

@@ -2,92 +2,75 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
+use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
 /**
- * Modelo Eloquent para la tabla `usuarios`.
+ * Modelo de cuenta institucional sobre la tabla `usuarios`.
  *
- * @property int $id PK auto-incremental
- * @property string $nombre_completo Nombre completo del usuario (columna real)
- * @property string $correo Correo electrónico (columna real, alias de 'email')
- * @property string $password Contraseña hasheada
- * @property string|null $tipo_usuario Tipo/rol: 'Director', 'Docente', etc.
- * @property string|null $telefono Teléfono de contacto
- * @property string|null $remember_token Token de "remember me"
- * @property string|null $email_verified_at Fecha de verificación de correo
- * @property string|null $updated_at Última actualización
- * @property string|null $fecha_registro Fecha de alta (CREATED_AT)
- * @property-read string $email  Alias accessor de correo
- * @property-read string $name   Alias accessor de nombre_completo
- * @property-read string $role   Alias accessor de tipo_usuario
+ * Los campos de privilegio y estado de autenticación (`tipo_usuario`, `email_verified_at`,
+ * `remember_token`) quedan fuera de `$fillable` para prevenir escalación por asignación masiva.
+ *
+ * @property int $id
+ * @property string $nombre_completo
+ * @property string $correo
+ * @property string $password
+ * @property string $tipo_usuario
+ * @property string|null $telefono
+ * @property Carbon|null $email_verified_at
+ * @property string|null $remember_token
+ * @property Carbon|null $fecha_registro
+ * @property Carbon|null $updated_at
+ * @property-read string $email
+ * @property-read string $name
+ * @property-read string $role
  */
 class User extends Authenticatable
 {
+    /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
-    /**
-     * La tabla real en la base de datos.
-     */
     protected $table = 'usuarios';
 
-    /**
-     * El campo que se usa como username para autenticación.
-     */
-    protected $primaryKey = 'id';
+    public const CREATED_AT = 'fecha_registro';
 
-    /**
-     * Mapeo de campos de Laravel → columnas reales de la tabla.
-     * Laravel usa internamente 'email' y 'name'; los mapeamos aquí.
-     */
+    public const UPDATED_AT = 'updated_at';
+
+    /** @var list<string> */
+    public const ROLES_AUTORIZADOS = ['Director', 'Secretaria', 'Operador'];
+
+    /** @var list<string> */
     protected $fillable = [
         'nombre_completo',
         'correo',
         'password',
-        'tipo_usuario',
         'telefono',
-        'remember_token',
-        'email_verified_at',
-        'updated_at',
-        'name',
-        'email',
-        'role',
     ];
 
+    /** @var list<string> */
     protected $hidden = [
         'password',
         'remember_token',
     ];
 
     /**
-     * La tabla usa 'fecha_registro' como created_at pero no tiene updated_at nativo.
-     * Usamos timestamps parciales.
-     */
-    public $timestamps = true;
-
-    const CREATED_AT = 'fecha_registro';
-
-    const UPDATED_AT = 'updated_at';
-
-    /**
-     * Atributos casteados.
+     * @return array<string, string>
      */
     protected function casts(): array
     {
         return [
+            'email_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
     }
 
-    // ──────────────────────────────────────────────────────────────
-    // Aliases: Laravel internamente espera 'email' y 'name'
-    // Los siguientes accessors permiten compatibilidad sin renombrar columnas
-    // ──────────────────────────────────────────────────────────────
-
     public function getEmailAttribute(): string
     {
-        return $this->attributes['correo'] ?? '';
+        return (string) ($this->attributes['correo'] ?? '');
     }
 
     public function setEmailAttribute(string $value): void
@@ -97,7 +80,7 @@ class User extends Authenticatable
 
     public function getNameAttribute(): string
     {
-        return $this->attributes['nombre_completo'] ?? '';
+        return (string) ($this->attributes['nombre_completo'] ?? '');
     }
 
     public function setNameAttribute(string $value): void
@@ -107,35 +90,12 @@ class User extends Authenticatable
 
     public function getRoleAttribute(): string
     {
-        return $this->attributes['tipo_usuario'] ?? '';
+        return (string) ($this->attributes['tipo_usuario'] ?? '');
     }
 
     public function setRoleAttribute(string $value): void
     {
         $this->attributes['tipo_usuario'] = $value;
-    }
-
-    /**
-     * Alias interno de compatibilidad para el perfil Director.
-     */
-    public function isAdmin(): bool
-    {
-        return $this->isDirector();
-    }
-
-    public function isDirector(): bool
-    {
-        return $this->canonicalRole() === 'Director';
-    }
-
-    public function isSecretaria(): bool
-    {
-        return $this->canonicalRole() === 'Secretaria';
-    }
-
-    public function isOperador(): bool
-    {
-        return $this->canonicalRole() === 'Operador';
     }
 
     public function canonicalRole(): ?string
@@ -148,27 +108,41 @@ class User extends Authenticatable
         };
     }
 
-    /**
-     * Compatibilidad interna para Director y Secretaria; no sustituye Gates por operación.
-     */
-    public function isPersonal(): bool
+    public function isDirector(): bool
     {
-        return $this->isDirector() || $this->isSecretaria();
+        return $this->canonicalRole() === 'Director';
+    }
+
+    public function isAdmin(): bool
+    {
+        return $this->isDirector();
+    }
+
+    public function isSecretaria(): bool
+    {
+        return $this->canonicalRole() === 'Secretaria';
+    }
+
+    public function isOperador(): bool
+    {
+        return $this->canonicalRole() === 'Operador';
+    }
+
+    public function getEmailForPasswordReset(): string
+    {
+        return $this->email;
+    }
+
+    public function routeNotificationForMail(): string
+    {
+        return $this->email;
     }
 
     /**
-     * Comprueba si el usuario tiene permisos para operar el kiosco o escáner QR.
+     * @return Factory<User>
      */
-    public function isKiosco(): bool
+    protected static function newFactory(): Factory
     {
-        return $this->isDirector() || $this->isOperador();
-    }
-
-    /**
-     * Campo usado por Laravel Auth para buscar el usuario al hacer login.
-     */
-    public function getAuthIdentifierName(): string
-    {
-        return 'correo';
+        return UserFactory::new();
     }
 }

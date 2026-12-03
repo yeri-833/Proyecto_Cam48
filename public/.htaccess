@@ -5,6 +5,9 @@
 
     RewriteEngine On
 
+    # Bloquear acceso HTTP directo a expedientes y fotografías privadas bajo /storage
+    RewriteRule ^storage/(expedientes|fotos)(/.*)?$ - [F,L,NC]
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]

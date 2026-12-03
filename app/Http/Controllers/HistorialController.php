@@ -2,13 +2,13 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Alumno;
-use App\Models\Personal;
-use App\Models\Tutor;
-use Carbon\Carbon;
-use Illuminate\Database\Query\Builder;
+use App\Models\Asistencia;
+use App\Models\User;
+use App\Services\AuditoriaAcceso;
+use App\Services\RegistroAsistencias;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -16,256 +16,199 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class HistorialController extends Controller
 {
-    /**
-     * Mapa de asistible_type a etiqueta de rol legible.
-     */
-    private const TYPE_TO_ROL = [
-        Alumno::class => 'Alumno',
-        Tutor::class => 'Tutor',
-        Personal::class => 'Personal',
-    ];
-
-    private const ROL_TO_TYPE = [
-        'Alumno' => Alumno::class,
-        'Tutor' => Tutor::class,
-        'Personal' => Personal::class,
-    ];
-
-    /** @return array{string, string, string} */
-    private function filtros(Request $request): array
-    {
-        $fecha = $request->query('fecha') ?? Carbon::today()->toDateString();
-        $busqueda = $request->query('busqueda') ?? '';
-        $rol = $request->query('rol') ?? 'Todos';
-
-        if (! is_string($fecha) || ! is_string($busqueda) || ! is_string($rol)) {
-            abort(422);
-        }
-
-        return [$fecha, $busqueda, $rol];
-    }
-
-    private function consultaAsistenciasAutorizadas(string $fecha): Builder
-    {
-        $query = DB::table('registros_asistencia as r')->whereDate('r.fecha', $fecha);
-
-        if (Gate::denies('personal.consultar')) {
-            $query->whereIn('r.asistible_type', [Alumno::class, Tutor::class]);
-        }
-
-        return $query;
-    }
-
-    /**
-     * Base query usando el esquema polimórfico (asistible_type / asistible_id)
-     * e integrando la relación de tutores con sus alumnos asociados.
-     */
-    private function getBaseQuery(string $fecha, string $busqueda, string $rol): Builder
-    {
-        // Unimos las tres tablas de personas según asistible_type y la relación tutor-alumno
-        $query = $this->consultaAsistenciasAutorizadas($fecha)
-            ->leftJoin('alumnos as a', function ($join) {
-                $join->on('r.asistible_id', '=', 'a.matricula')
-                    ->where('r.asistible_type', '=', Alumno::class);
-            })
-            ->leftJoin('personal as p', function ($join) {
-                $join->on('r.asistible_id', '=', DB::raw('CAST(p.id AS CHAR)'))
-                    ->where('r.asistible_type', '=', Personal::class);
-            })
-            ->leftJoin('tutores as t', function ($join) {
-                $join->on('r.asistible_id', '=', DB::raw('CAST(t.id AS CHAR)'))
-                    ->where('r.asistible_type', '=', Tutor::class);
-            })
-            ->leftJoin('alumnos as a_tutor', 't.matricula_alumno', '=', 'a_tutor.matricula');
-
-        // Filtro de rol
-        if ($rol && $rol !== 'Todos' && isset(self::ROL_TO_TYPE[$rol])) {
-            $query->where('r.asistible_type', self::ROL_TO_TYPE[$rol]);
-        }
-
-        // Búsqueda por nombre, ID o alumno relacionado
-        if (! empty($busqueda)) {
-            $query->where(function ($q) use ($busqueda) {
-                $q->where('r.asistible_id', 'LIKE', "%{$busqueda}%")
-                    ->orWhere('a.nombre', 'LIKE', "%{$busqueda}%")
-                    ->orWhere('a.apellido', 'LIKE', "%{$busqueda}%")
-                    ->orWhere('p.nombre_completo', 'LIKE', "%{$busqueda}%")
-                    ->orWhere('t.t1_nombre', 'LIKE', "%{$busqueda}%")
-                    ->orWhere('a_tutor.nombre', 'LIKE', "%{$busqueda}%")
-                    ->orWhere('a_tutor.apellido', 'LIKE', "%{$busqueda}%")
-                    ->orWhere('t.matricula_alumno', 'LIKE', "%{$busqueda}%");
-            });
-        }
-
-        return $query;
-    }
-
-    /**
-     * Convierte asistible_type FQCN → etiqueta legible ('Alumno', 'Tutor', 'Personal').
-     */
-    private function tipoARol(string $type): string
-    {
-        return self::TYPE_TO_ROL[$type] ?? 'Desconocido';
-    }
-
-    /**
-     * Retorna la expresión SQL para el nombre completo de la persona que asiste.
-     */
-    private function getNombreCompletoSql(): string
-    {
-        $driver = DB::connection()->getDriverName();
-
-        if ($driver === 'sqlite') {
-            $alumnoName = "NULLIF(TRIM(COALESCE(a.nombre, '') || ' ' || COALESCE(a.apellido, '')), '')";
-        } else {
-            $alumnoName = "NULLIF(TRIM(CONCAT(COALESCE(a.nombre, ''), ' ', COALESCE(a.apellido, ''))), '')";
-        }
-
-        return "COALESCE({$alumnoName}, p.nombre_completo, t.t1_nombre, r.asistible_id) as nombre_completo";
-    }
-
-    /**
-     * Retorna la expresión SQL para el nombre del alumno representado por el tutor.
-     */
-    private function getAlumnoRelacionadoSql(): string
-    {
-        $driver = DB::connection()->getDriverName();
-
-        if ($driver === 'sqlite') {
-            return "NULLIF(TRIM(COALESCE(a_tutor.nombre, '') || ' ' || COALESCE(a_tutor.apellido, '')), '') as alumno_relacionado";
-        }
-
-        return "NULLIF(TRIM(CONCAT(COALESCE(a_tutor.nombre, ''), ' ', COALESCE(a_tutor.apellido, ''))), '') as alumno_relacionado";
-    }
-
-    /**
-     * Muestra el historial de asistencias (Pase de Lista) de un día específico.
-     */
     public function index(Request $request): Response
     {
         Gate::authorize('historial.consultar');
 
-        [$fecha, $busqueda, $rol] = $this->filtros($request);
+        [$fecha, $busqueda, $rol] = $this->extraerFiltros($request);
+        $puedeVerPersonal = Gate::allows('personal.consultar');
 
-        // ── Totales reales del día ──────────────────
-        $totalesRaw = $this->consultaAsistenciasAutorizadas($fecha)
-            ->select('r.asistible_type', DB::raw('COUNT(*) as total'))
-            ->groupBy('r.asistible_type')
-            ->get();
+        $conteosRaw = $this->consultaBaseAutorizada($fecha, $puedeVerPersonal)
+            ->join('sujetos_asistencia as sa_count', 'sa_count.id', '=', 'asistencias.sujeto_id')
+            ->selectRaw('sa_count.tipo_sujeto, COUNT(*) as total')
+            ->groupBy('sa_count.tipo_sujeto')
+            ->pluck('total', 'sa_count.tipo_sujeto');
 
-        $estadisticas = ['total' => 0, 'Alumno' => 0, 'Personal' => 0, 'Tutor' => 0];
+        $estadisticas = [
+            'Alumno' => (int) ($conteosRaw['Alumno'] ?? 0),
+            'Tutor' => (int) ($conteosRaw['Tutor'] ?? 0),
+            'Personal' => $puedeVerPersonal ? (int) ($conteosRaw['Personal'] ?? 0) : 0,
+            'total' => (int) ($conteosRaw['Alumno'] ?? 0)
+                + (int) ($conteosRaw['Tutor'] ?? 0)
+                + ($puedeVerPersonal ? (int) ($conteosRaw['Personal'] ?? 0) : 0),
+        ];
 
-        foreach ($totalesRaw as $row) {
-            $label = $this->tipoARol($row->asistible_type ?? '');
-            $count = (int) $row->total;
-            if (isset($estadisticas[$label])) {
-                $estadisticas[$label] += $count;
-            }
-            $estadisticas['total'] += $count;
-        }
-
-        // ── Registros paginados con alumno relacionado ──────────────
-        $query = $this->getBaseQuery($fecha, $busqueda, $rol);
-
-        $registros = $query->select(
-            'r.id',
-            'r.asistible_id as id_persona',
-            'r.asistible_type',
-            'r.fecha',
-            'r.hora',
-            't.matricula_alumno',
-            DB::raw($this->getNombreCompletoSql()),
-            DB::raw($this->getAlumnoRelacionadoSql())
-        )
-            ->orderBy('r.hora', 'desc')
+        $registros = $this->consultaFiltrada($fecha, $busqueda, $rol, $puedeVerPersonal)
+            ->with([
+                'sujeto.alumno.persona',
+                'sujeto.tutor.persona',
+                'sujeto.tutor.alumnos' => static fn ($q) => $q->wherePivot('activo', true)->with('persona'),
+                'sujeto.personal.persona',
+                'evento',
+            ])
+            ->orderByDesc('hora_escolar')
+            ->orderByDesc('id')
             ->paginate(50)
             ->withQueryString()
-            ->through(function ($registro) {
-                $registro->hora_formateada = Carbon::parse($registro->hora)->format('h:i A');
-                $registro->nombre_completo = trim($registro->nombre_completo);
-                $registro->rol = $this->tipoARol($registro->asistible_type ?? '');
-                $registro->alumno_relacionado = $registro->rol === 'Tutor'
-                    ? ($registro->alumno_relacionado ?: ($registro->matricula_alumno ? 'Matrícula: '.$registro->matricula_alumno : 'Sin asignar'))
-                    : null;
-
-                return $registro;
-            });
+            ->through(static fn (Asistencia $as): array => [
+                'id' => $as->id,
+                'fecha_escolar' => $as->fecha_escolar,
+                'hora_escolar' => $as->hora_escolar,
+                'modo_registro' => $as->modo_registro,
+                'rol' => $as->sujeto->tipo_sujeto,
+                'identificador' => $as->sujeto->identificador_qr,
+                'nombre_completo' => $as->sujeto->nombreMostrar(),
+                'evento' => $as->evento?->nombre_evento,
+                'alumno_relacionado' => $as->sujeto->tipo_sujeto === 'Tutor'
+                    ? ($as->sujeto->tutor?->alumnos->map(static fn ($al): string => $al->persona->nombre_completo)->implode(', ') ?: 'Sin asignar')
+                    : null,
+            ]);
 
         return Inertia::render('Asistencia/Historial', [
             'registros' => $registros,
             'fechaFiltro' => $fecha,
             'busquedaActual' => $busqueda,
-            'rolActual' => $rol,
+            'rolActual' => (! $puedeVerPersonal && $rol === 'Personal') ? 'Todos' : $rol,
             'estadisticas' => $estadisticas,
+            'puedeVerPersonal' => $puedeVerPersonal,
+        ]);
+    }
+
+    public function exportarCsv(Request $request): StreamedResponse
+    {
+        Gate::authorize('historial.exportar');
+
+        [$fecha, $busqueda, $rol] = $this->extraerFiltros($request);
+        $puedeVerPersonal = Gate::allows('personal.consultar');
+
+        /** @var User|null $actor */
+        $actor = $request->user();
+        AuditoriaAcceso::registrar(
+            actorUsuarioId: $actor?->id,
+            accion: 'historial.exportado_csv',
+            entidad: 'asistencias',
+            referenciaInterna: "fecha:{$fecha}:rol:{$rol}",
+        );
+
+        $registros = $this->consultaFiltrada($fecha, $busqueda, $rol, $puedeVerPersonal)
+            ->with([
+                'sujeto.alumno.persona',
+                'sujeto.tutor.persona',
+                'sujeto.personal.persona',
+                'evento',
+            ])
+            ->orderBy('hora_escolar')
+            ->orderBy('id')
+            ->get();
+
+        $nombreArchivo = "asistencias_{$fecha}.csv";
+
+        return response()->streamDownload(function () use ($registros): void {
+            $salida = fopen('php://output', 'w');
+            if ($salida === false) {
+                return;
+            }
+
+            fwrite($salida, "\xEF\xBB\xBF");
+            fputcsv($salida, ['Fecha', 'Hora', 'Rol', 'Identificador', 'Nombre Completo', 'Modo', 'Evento']);
+
+            foreach ($registros as $as) {
+                fputcsv($salida, [
+                    $this->sanitizarCeldaCsv($as->fecha_escolar),
+                    $this->sanitizarCeldaCsv($as->hora_escolar),
+                    $this->sanitizarCeldaCsv($as->sujeto->tipo_sujeto),
+                    $this->sanitizarCeldaCsv($as->sujeto->identificador_qr),
+                    $this->sanitizarCeldaCsv($as->sujeto->nombreMostrar()),
+                    $this->sanitizarCeldaCsv($as->modo_registro),
+                    $this->sanitizarCeldaCsv($as->evento !== null ? $as->evento->nombre_evento : ''),
+                ]);
+            }
+
+            fclose($salida);
+        }, $nombreArchivo, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 
     /**
-     * Exporta el reporte de asistencias a CSV (Stream).
+     * @return array{string, string, string}
      */
-    public function exportar(Request $request): StreamedResponse
+    private function extraerFiltros(Request $request): array
     {
-        Gate::authorize('historial.exportar');
+        $fechaRaw = $request->query('fecha');
+        $fecha = CarbonImmutable::now(RegistroAsistencias::ZONA_ESCOLAR)->toDateString();
+        if (is_string($fechaRaw) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaRaw)) {
+            $parseada = CarbonImmutable::createFromFormat('!Y-m-d', $fechaRaw);
+            if ($parseada !== null && $parseada->format('Y-m-d') === $fechaRaw) {
+                $fecha = $fechaRaw;
+            }
+        }
 
-        [$fecha, $busqueda, $rol] = $this->filtros($request);
+        $busquedaRaw = $request->query('busqueda', '');
+        $rolRaw = $request->query('rol', 'Todos');
 
-        $query = $this->getBaseQuery($fecha, $busqueda, $rol);
-        $nombreArchivo = "Reporte_Asistencias_{$fecha}.csv";
+        if (! is_string($busquedaRaw) || ! is_string($rolRaw)) {
+            abort(422, 'Filtros no válidos.');
+        }
 
-        $cabeceras = [
-            'Content-type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => "attachment; filename={$nombreArchivo}",
-            'Pragma' => 'no-cache',
-            'Cache-Control' => 'must-revalidate, post-check=0, pre-check=0',
-            'Expires' => '0',
-        ];
+        $rol = in_array($rolRaw, ['Todos', 'Alumno', 'Tutor', 'Personal'], true) ? $rolRaw : 'Todos';
 
-        $callback = function () use ($query) {
-            $file = fopen('php://output', 'w');
-
-            // BOM UTF-8 para compatibilidad con Excel
-            fprintf($file, chr(0xEF).chr(0xBB).chr(0xBF));
-            fputcsv($file, ['Hora', 'Identificacion', 'Nombre Completo', 'Rol', 'Alumno Relacionado']);
-
-            $query->select(
-                'r.hora',
-                'r.asistible_id',
-                'r.asistible_type',
-                't.matricula_alumno',
-                DB::raw($this->getNombreCompletoSql()),
-                DB::raw($this->getAlumnoRelacionadoSql())
-            )
-                ->orderBy('r.hora', 'desc')
-                ->chunk(500, function ($registros) use ($file) {
-                    foreach ($registros as $row) {
-                        $rol = self::TYPE_TO_ROL[$row->asistible_type] ?? 'Desconocido';
-                        $alumnoRel = $rol === 'Tutor'
-                            ? ($row->alumno_relacionado ?: ($row->matricula_alumno ? 'Matrícula: '.$row->matricula_alumno : 'Sin asignar'))
-                            : 'N/A';
-
-                        fputcsv($file, [
-                            Carbon::parse($row->hora)->format('h:i A'),
-                            $row->asistible_id,
-                            trim($row->nombre_completo),
-                            $rol,
-                            $alumnoRel,
-                        ]);
-                    }
-                });
-
-            fclose($file);
-        };
-
-        return new StreamedResponse($callback, 200, $cabeceras);
+        return [$fecha, trim($busquedaRaw), $rol];
     }
 
     /**
-     * Bloquea eliminaciones hasta disponer de auditoría persistente.
+     * @return Builder<Asistencia>
      */
-    public function destroy($id)
+    private function consultaBaseAutorizada(string $fecha, bool $puedeVerPersonal): Builder
     {
-        Gate::authorize('historial.eliminar');
+        return Asistencia::query()
+            ->where('asistencias.fecha_escolar', $fecha)
+            ->whereHas('sujeto', static function (Builder $sq) use ($puedeVerPersonal): void {
+                if (! $puedeVerPersonal) {
+                    $sq->whereIn('tipo_sujeto', ['Alumno', 'Tutor']);
+                }
+            });
+    }
 
-        abort(409, 'Eliminación de asistencia pendiente de habilitar un historial persistente de auditoría.');
+    /**
+     * @return Builder<Asistencia>
+     */
+    private function consultaFiltrada(string $fecha, string $busqueda, string $rol, bool $puedeVerPersonal): Builder
+    {
+        $query = $this->consultaBaseAutorizada($fecha, $puedeVerPersonal);
+
+        if ($rol !== 'Todos') {
+            if ($rol === 'Personal' && ! $puedeVerPersonal) {
+                $query->whereRaw('1 = 0');
+            } else {
+                $query->whereHas('sujeto', static fn (Builder $sq) => $sq->where('tipo_sujeto', $rol));
+            }
+        }
+
+        if ($busqueda !== '') {
+            $query->whereHas('sujeto', static function (Builder $sq) use ($busqueda, $puedeVerPersonal): void {
+                $sq->where('identificador_qr', 'LIKE', "%{$busqueda}%")
+                    ->orWhereHas('alumno.persona', static fn (Builder $pq) => $pq->where('nombre_completo', 'LIKE', "%{$busqueda}%"))
+                    ->orWhereHas('tutor.persona', static fn (Builder $pq) => $pq->where('nombre_completo', 'LIKE', "%{$busqueda}%"));
+
+                if ($puedeVerPersonal) {
+                    $sq->orWhereHas('personal.persona', static fn (Builder $pq) => $pq->where('nombre_completo', 'LIKE', "%{$busqueda}%"));
+                }
+            });
+        }
+
+        return $query;
+    }
+
+    private function sanitizarCeldaCsv(string $valor): string
+    {
+        $sinEspaciosInicio = ltrim($valor, ' ');
+        if ($sinEspaciosInicio !== '' && in_array($sinEspaciosInicio[0], ['=', '+', '-', '@', "\t", "\r", "\n"], true)) {
+            return "'".$valor;
+        }
+
+        return $valor;
     }
 }

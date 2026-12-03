@@ -2,110 +2,104 @@
 
 namespace App\Models;
 
-use App\Services\FamiliaService;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
-use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Support\Carbon;
 
 /**
- * Modelo Eloquent para la tabla `alumnos`.
- *
- * @property string $matricula Clave única de alumno (PK)
- * @property string $nombre Primer nombre
- * @property string $apellido Apellidos
- * @property string|null $sexo 'M' | 'F'
- * @property string|null $curp CURP de 18 caracteres
- * @property string|null $nivel_educativo Nivel educativo (Básica, etc.)
- * @property string|null $grado Grado escolar
- * @property string|null $grupo Grupo (A, B, C…)
- * @property string|null $discapacidad Tipo de discapacidad si aplica
- * @property bool $activo Si el alumno está activo
- * @property string|null $fecha_nacimiento Fecha de nacimiento
- * @property int|null $edad Edad calculada
- * @property string|null $comentarios Observaciones generales
- * @property string|null $rol Rol dentro del sistema
- * @property string|null $foto_perfil Ruta relativa de la foto en storage
- * @property string|null $fecha_registro Fecha de alta (CREATED_AT)
- * @property-read string $nombre_completo Accessor: nombre + apellido en mayúsculas
- * @property-read Tutor|null $tutor Relación 1:1 con tutores
- * @property-read Collection<int, RegistroAsistencia> $asistencias
+ * @property int $id
+ * @property int $persona_id
+ * @property string $matricula
+ * @property string $sexo
+ * @property Carbon|null $fecha_nacimiento
+ * @property int|null $edad
+ * @property string|null $nivel_educativo
+ * @property string|null $grado
+ * @property string|null $grupo
+ * @property string|null $discapacidad
+ * @property string|null $comentarios
+ * @property bool $activo
+ * @property-read Persona $persona
+ * @property-read SujetoAsistencia|null $sujetoAsistencia
+ * @property-read int|null $expedientes_count
  */
 class Alumno extends Model
 {
     protected $table = 'alumnos';
 
-    protected $primaryKey = 'matricula';
-
-    public $incrementing = false;
-
-    protected $keyType = 'string';
-
-    // La tabla solo tiene 'fecha_registro', no 'updated_at'
-    public $timestamps = true;
-
-    const CREATED_AT = 'fecha_registro';
-
-    const UPDATED_AT = null;
-
     protected $fillable = [
-        'matricula', 'nombre', 'apellido', 'sexo', 'curp',
-        'nivel_educativo', 'grado', 'grupo', 'discapacidad', 'activo',
-        'fecha_nacimiento', 'edad', 'comentarios', 'rol', 'foto_perfil',
-    ];
-
-    protected $casts = [
-        'activo' => 'boolean',
+        'persona_id',
+        'matricula',
+        'sexo',
+        'fecha_nacimiento',
+        'edad',
+        'nivel_educativo',
+        'grado',
+        'grupo',
+        'discapacidad',
+        'comentarios',
+        'activo',
     ];
 
     /**
-     * @param  Builder<Alumno>  $query
-     * @return Builder<Alumno>
+     * @return array<string, string>
      */
-    public function scopeAccessibleTo(Builder $query, User $user): Builder
+    protected function casts(): array
     {
-        if ($user->isDirector() || $user->isSecretaria()) {
-            return $query;
-        }
-
-        return $query->whereRaw('0 = 1');
-    }
-
-    public function tutor(): HasOne
-    {
-        return $this->hasOne(Tutor::class, 'matricula_alumno', 'matricula');
+        return [
+            'fecha_nacimiento' => 'date:Y-m-d',
+            'edad' => 'integer',
+            'activo' => 'boolean',
+        ];
     }
 
     /**
-     * Tutores explícitamente vinculados a este alumno (tabla alumno_tutor).
-     *
+     * @return BelongsTo<Persona, $this>
+     */
+    public function persona(): BelongsTo
+    {
+        return $this->belongsTo(Persona::class, 'persona_id');
+    }
+
+    /**
      * @return BelongsToMany<Tutor, $this>
      */
     public function tutores(): BelongsToMany
     {
-        return $this->belongsToMany(Tutor::class, 'alumno_tutor', 'alumno_matricula', 'tutor_id', 'matricula', 'id')
-            ->withPivot(['parentesco', 'es_tutor_principal']);
-    }
-
-    // Asistencias polimórficas (asistible_type, asistible_id)
-    public function asistencias(): MorphMany
-    {
-        return $this->morphMany(RegistroAsistencia::class, 'asistible');
+        return $this->belongsToMany(Tutor::class, 'alumno_tutor', 'alumno_id', 'tutor_id')
+            ->withPivot(['parentesco', 'es_tutor_principal', 'autorizado_recoger', 'activo'])
+            ->withTimestamps();
     }
 
     /**
-     * Clave canónica de identidad familiar independiente del alumno.
+     * @return HasOne<SujetoAsistencia, $this>
      */
-    public function getFamiliaKeyAttribute(): string
+    public function sujetoAsistencia(): HasOne
     {
-        return app(FamiliaService::class)->obtenerClaveFamiliaAlumno($this);
+        return $this->hasOne(SujetoAsistencia::class, 'alumno_id');
     }
 
-    // Accessor para nombre completo
-    public function getNombreCompletoAttribute(): string
+    /**
+     * @return HasMany<Expediente, $this>
+     */
+    public function expedientes(): HasMany
     {
-        return mb_strtoupper(trim(($this->nombre ?? '').' '.($this->apellido ?? '')), 'UTF-8');
+        return $this->hasMany(Expediente::class, 'alumno_id');
+    }
+
+    public function tutorPrincipalNombre(): ?string
+    {
+        $tutores = $this->relationLoaded('tutores')
+            ? $this->tutores
+            : $this->tutores()->with('persona')->get();
+
+        /** @var Tutor|null $principal */
+        $principal = $tutores->first(static fn (Tutor $tutor): bool => (bool) ($tutor->pivot->activo ?? true) && (bool) ($tutor->pivot->es_tutor_principal ?? false))
+            ?? $tutores->first(static fn (Tutor $tutor): bool => (bool) ($tutor->pivot->activo ?? true));
+
+        return $principal?->persona?->nombre_completo;
     }
 }

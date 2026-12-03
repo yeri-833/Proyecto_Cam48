@@ -4,67 +4,76 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
-use Illuminate\Auth\Events\Registered;
+use App\Services\AuditoriaAcceso;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules;
-use Illuminate\Validation\ValidationException;
+use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class RegisteredUserController extends Controller
 {
-    /**
-     * Muestra la vista de registro (restringido exclusivamente a Administradores autenticados).
-     */
     public function create(): Response
     {
         Gate::authorize('gestionar-usuarios');
 
-        return Inertia::render('Auth/Register');
+        $cuentas = User::query()
+            ->orderByDesc('id')
+            ->limit(100)
+            ->get(['id', 'nombre_completo', 'correo', 'tipo_usuario', 'fecha_registro'])
+            ->map(static fn (User $u): array => [
+                'id' => $u->id,
+                'name' => $u->name,
+                'email' => $u->email,
+                'role' => $u->canonicalRole() ?? $u->role,
+                'created_at' => $u->fecha_registro?->format('d/m/Y H:i'),
+            ])
+            ->values();
+
+        return Inertia::render('Auth/Register', [
+            'cuentas' => $cuentas,
+            'rolesPermitidos' => User::ROLES_AUTORIZADOS,
+        ]);
     }
 
-    /**
-     * Procesa la creación de un nuevo usuario institucional por parte de un Administrador.
-     *
-     * Previene elevación arbitraria de privilegios validando una lista blanca de roles
-     * y preserva la sesión activa del administrador sin cerrarla ni suplantarla.
-     *
-     * @throws ValidationException
-     */
     public function store(Request $request): RedirectResponse
     {
         Gate::authorize('gestionar-usuarios');
 
-        $request->validate([
-            'name' => 'required|string|max:255',
-            'email' => 'required|string|lowercase|email|max:255|unique:'.User::class.',correo',
-            'password' => ['required', 'confirmed', Rules\Password::defaults()],
-            'tipo_usuario' => [
-                'required',
-                'string',
-                Rule::in(['Director', 'Secretaria', 'Operador']),
-            ],
+        $datos = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:usuarios,correo'],
+            'password' => ['required', 'string', 'max:72', 'confirmed', Password::defaults()],
+            'tipo_usuario' => ['required', 'string', Rule::in(User::ROLES_AUTORIZADOS)],
         ], [
-            'tipo_usuario.in' => 'El rol seleccionado no es válido en la estructura institucional.',
+            'tipo_usuario.in' => 'El perfil seleccionado no pertenece a los tres perfiles autorizados.',
         ]);
 
-        $user = User::create([
-            'nombre_completo' => $request->name,
-            'correo' => $request->email,
-            'password' => Hash::make($request->password),
-            'tipo_usuario' => $request->tipo_usuario,
-        ]);
+        // Asignación explícita de campos privilegiados (fuera de $fillable)
+        $nuevo = new User;
+        $nuevo->nombre_completo = trim((string) $datos['name']);
+        $nuevo->correo = strtolower(trim((string) $datos['email']));
+        $nuevo->password = Hash::make((string) $datos['password']);
+        $nuevo->tipo_usuario = (string) $datos['tipo_usuario'];
+        $nuevo->email_verified_at = now();
+        $nuevo->save();
 
-        event(new Registered($user));
+        /** @var User|null $actor */
+        $actor = $request->user();
+        AuditoriaAcceso::registrar(
+            $actor?->id,
+            'usuario.creado',
+            'usuarios',
+            'usuario:'.$nuevo->id.':'.$nuevo->tipo_usuario,
+            'permitido'
+        );
 
-        // Preservación estricta de la sesión del administrador
-        return redirect()->route('dashboard')->with(
+        return redirect()->route('register')->with(
             'success',
-            "Usuario institucional [{$user->name}] registrado exitosamente con rol [{$user->tipo_usuario}]."
+            "Cuenta creada para {$nuevo->name} con perfil {$nuevo->tipo_usuario}."
         );
     }
 }
