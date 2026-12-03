@@ -242,7 +242,7 @@ const desvincular = (tutorId, matricula) => {
                                         <span
                                             v-for="al in tutor.alumnos"
                                             :key="al.matricula"
-                                            class="inline-flex items-center gap-2 text-xs px-2.5 py-1 rounded-xl bg-sky-50 dark:bg-sky-500/10 text-sky-800 dark:text-sky-300 border border-sky-200/60 dark:border-sky-500/20"
+                                            class="inline-flex items-center gap-2 text-xs px-2.5 py-1 rounded-xl bg-[#E6F8F7] dark:bg-[#006A6A]/25 text-[#004F50] dark:text-[#9FF1F0] border border-[#8CDDDD]/80 dark:border-[#67B8B8]/30"
                                         >
                                             <span class="font-mono font-bold">{{ al.matricula }}</span>
                                             <span>{{ al.nombre_completo }}</span>
@@ -424,7 +424,7 @@ const desvincular = (tutorId, matricula) => {
                             <input id="vinc-parentesco" v-model="formVinculo.parentesco" type="text" class="input-premium w-full" />
                         </div>
                         <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
-                            <input v-model="formVinculo.es_tutor_principal" type="checkbox" class="rounded border-slate-300 text-sky-600" />
+                            <input v-model="formVinculo.es_tutor_principal" type="checkbox" class="rounded border-[#E0BFB9] text-[#006A6A] accent-[#006A6A]" />
                             <span>Marcar como tutor principal del alumno</span>
                         </label>
                         <div class="pt-3 border-t border-slate-200/70 dark:border-white/[0.08] flex justify-end gap-2">

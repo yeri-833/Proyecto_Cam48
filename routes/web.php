@@ -21,6 +21,8 @@ use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
+use Inertia\Response as InertiaResponse;
 
 Route::get('/', static function (Request $request): RedirectResponse {
     /** @var User|null $user */
@@ -32,6 +34,16 @@ Route::get('/', static function (Request $request): RedirectResponse {
 
     return redirect()->to(EnsureAuthorizedProfile::rutaInicioPara($user));
 })->name('home');
+
+Route::get('/privacidad', static function (Request $request): InertiaResponse {
+    /** @var User|null $user */
+    $user = $request->user();
+
+    return Inertia::render('Legal/Privacidad', [
+        'rutaRetorno' => $user !== null ? EnsureAuthorizedProfile::rutaInicioPara($user) : route('login'),
+        'autenticado' => $user !== null,
+    ]);
+})->name('privacidad.show');
 
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');

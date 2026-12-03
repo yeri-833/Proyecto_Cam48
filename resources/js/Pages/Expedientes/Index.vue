@@ -77,7 +77,7 @@ const formatearBytes = (bytes) => {
 const tipoDocumento = (nombre) => {
     const ext = String(nombre || '').split('.').pop()?.toLowerCase() || '';
     if (ext === 'pdf') return { label: 'PDF', clase: 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-200/80 dark:border-rose-500/30' };
-    if (['jpg', 'jpeg', 'png', 'webp'].includes(ext)) return { label: 'IMG', clase: 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-200/80 dark:border-sky-500/30' };
+    if (['jpg', 'jpeg', 'png', 'webp'].includes(ext)) return { label: 'IMG', clase: 'bg-[#E6F8F7] dark:bg-[#006A6A]/25 text-[#004F50] dark:text-[#9FF1F0] border-[#8CDDDD]/80 dark:border-[#67B8B8]/30' };
     if (['doc', 'docx'].includes(ext)) return { label: 'DOC', clase: 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200/80 dark:border-indigo-500/30' };
     return { label: 'ARC', clase: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10' };
 };
@@ -137,8 +137,8 @@ const confirmarEliminar = (id) => {
                                 class="rounded-2xl border-2 border-dashed px-4 py-3 transition-colors"
                                 :class="
                                     arrastrandoArchivo
-                                        ? 'border-sky-500 bg-sky-50/70 dark:bg-sky-500/10'
-                                        : 'border-slate-300 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/40'
+                                        ? 'border-[#006A6A] bg-[#E6F8F7] dark:bg-[#006A6A]/20'
+                                        : 'border-[#E0BFB9] dark:border-white/15 bg-[#F5EFE4]/60 dark:bg-[#2B211B]/50'
                                 "
                                 @dragover.prevent="arrastrandoArchivo = true"
                                 @dragleave.prevent="arrastrandoArchivo = false"
@@ -236,7 +236,7 @@ const confirmarEliminar = (id) => {
                                     <div class="flex flex-wrap items-center gap-2">
                                         <button
                                             type="button"
-                                            class="font-mono text-xs font-bold text-sky-700 dark:text-sky-400 hover:underline cursor-pointer"
+                                            class="font-mono text-xs font-bold text-[#006A6A] dark:text-[#9FF1F0] hover:underline cursor-pointer"
                                             title="Filtrar documentos de este alumno"
                                             @click="busqueda = doc.matricula"
                                         >

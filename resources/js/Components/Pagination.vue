@@ -32,8 +32,8 @@ const limpiarEtiqueta = (label) =>
                 preserve-scroll
                 preserve-state
                 :class="link.active
-                    ? 'min-w-[44px] min-h-[44px] px-3 inline-flex items-center justify-center rounded-xl text-xs font-bold bg-sky-600 text-white shadow-sm'
-                    : 'min-w-[44px] min-h-[44px] px-3 inline-flex items-center justify-center rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-white/10 hover:border-sky-400 hover:text-sky-600 dark:hover:text-sky-300 transition-colors'"
+                    ? 'min-w-[44px] min-h-[44px] px-3 inline-flex items-center justify-center rounded-xl text-xs font-bold bg-[#006A6A] text-white shadow-sm'
+                    : 'min-w-[44px] min-h-[44px] px-3 inline-flex items-center justify-center rounded-xl text-xs font-semibold text-[#59413D] dark:text-[#DDD0C7] bg-white dark:bg-[#2B211B] border border-[#E0BFB9] dark:border-white/10 hover:border-[#1F7A7A] hover:text-[#006A6A] dark:hover:text-[#9FF1F0] transition-colors'"
             >
                 {{ limpiarEtiqueta(link.label) }}
             </Link>

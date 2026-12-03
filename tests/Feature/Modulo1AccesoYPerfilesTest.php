@@ -260,4 +260,42 @@ class Modulo1AccesoYPerfilesTest extends TestCase
 
         $this->assertAuthenticatedAs($secretaria);
     }
+
+    public function test_politicas_de_privacidad_accesibles_para_visitantes_y_perfiles_autenticados(): void
+    {
+        $this->get('/privacidad')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Legal/Privacidad')
+                ->where('autenticado', false)
+                ->where('rutaRetorno', route('login'))
+            );
+
+        $director = $this->crearUsuario('priv.director@cam48.local', 'Director', 'Director#2026');
+        $this->actingAs($director)
+            ->get('/privacidad')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Legal/Privacidad')
+                ->where('autenticado', true)
+                ->where('rutaRetorno', route('dashboard'))
+            );
+
+        $this->flushSession();
+        $secretaria = $this->crearUsuario('priv.secretaria@cam48.local', 'Secretaria', 'Secretaria#2026');
+        $this->actingAs($secretaria)
+            ->get('/privacidad')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Legal/Privacidad')
+                ->where('autenticado', true)
+                ->where('rutaRetorno', route('dashboard'))
+            );
+
+        $this->flushSession();
+        $operador = $this->crearUsuario('priv.operador@cam48.local', 'Operador', 'Operador#2026');
+        $this->actingAs($operador)
+            ->get('/privacidad')
+            ->assertForbidden();
+    }
 }

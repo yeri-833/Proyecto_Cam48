@@ -110,15 +110,15 @@ const etiquetaPeriodo = computed(() => {
     return 'últimas 7 jornadas con actividad';
 });
 
-// Gráfica 1: Barras (Accesos Registrados por Jornada) - estilo v1.4.8
+// Gráfica 1: Barras (Accesos Registrados por Jornada)
 const barData = computed(() => ({
     labels: props.graficaDias.map((d) => d.dia),
     datasets: [
         {
             label: 'Accesos Registrados',
             data: props.graficaDias.map((d) => d.total),
-            backgroundColor: '#009FE3',
-            hoverBackgroundColor: '#0284c7',
+            backgroundColor: '#1F7A7A',
+            hoverBackgroundColor: '#006A6A',
             borderRadius: { topLeft: 8, topRight: 8, bottomLeft: 0, bottomRight: 0 },
             borderWidth: 0,
             maxBarThickness: 48,
@@ -136,10 +136,10 @@ const barOptions = computed(() => ({
     plugins: {
         legend: { display: false },
         tooltip: {
-            backgroundColor: isDark.value ? '#0f172a' : '#ffffff',
-            titleColor: isDark.value ? '#f8fafc' : '#0f172a',
-            bodyColor: isDark.value ? '#cbd5e1' : '#475569',
-            borderColor: isDark.value ? 'rgba(255, 255, 255, 0.12)' : 'rgba(15, 23, 42, 0.08)',
+            backgroundColor: isDark.value ? '#211A16' : '#FFFDFB',
+            titleColor: isDark.value ? '#FFF8F5' : '#231A14',
+            bodyColor: isDark.value ? '#DDD0C7' : '#59413D',
+            borderColor: isDark.value ? 'rgba(245, 239, 228, 0.14)' : 'rgba(224, 191, 185, 0.9)',
             borderWidth: 1,
             titleFont: { family: 'Segoe UI, system-ui, sans-serif', size: 13, weight: 'bold' },
             bodyFont: { family: 'Segoe UI, system-ui, sans-serif', size: 12 },
@@ -163,12 +163,12 @@ const barOptions = computed(() => ({
         y: {
             beginAtZero: true,
             grid: {
-                color: isDark.value ? 'rgba(255, 255, 255, 0.06)' : 'rgba(148, 163, 184, 0.18)',
+                color: isDark.value ? 'rgba(245, 239, 228, 0.08)' : 'rgba(140, 113, 108, 0.18)',
             },
             border: { display: false },
             ticks: {
                 font: { family: 'Segoe UI, system-ui, sans-serif', weight: 'bold', size: 11 },
-                color: isDark.value ? '#94a3b8' : '#64748b',
+                color: isDark.value ? '#CBBAB2' : '#745B56',
                 precision: 0,
             },
         },
@@ -177,18 +177,18 @@ const barOptions = computed(() => ({
             border: { display: false },
             ticks: {
                 font: { family: 'Segoe UI, system-ui, sans-serif', weight: '600', size: 11 },
-                color: isDark.value ? '#94a3b8' : '#64748b',
+                color: isDark.value ? '#CBBAB2' : '#745B56',
             },
         },
     },
 }));
 
-// Gráfica 2: Dona (Distribución por Rol) - estilo v1.4.8
+// Gráfica 2: Dona (Distribución por Rol en paleta Códice CAM #48)
 const doughnutData = computed(() => {
     const colores = {
-        Alumnos: '#009FE3',
-        Personal: '#A64B9D',
-        Tutores: '#f59e0b',
+        Alumnos: '#1F7A7A',
+        Personal: '#B83B2A',
+        Tutores: '#D99B26',
     };
 
     return {
@@ -196,10 +196,10 @@ const doughnutData = computed(() => {
         datasets: [
             {
                 data: props.graficaRoles.map((r) => r.total),
-                backgroundColor: props.graficaRoles.map((r) => colores[r.tipo] || '#94a3b8'),
+                backgroundColor: props.graficaRoles.map((r) => colores[r.tipo] || '#266596'),
                 hoverOffset: 8,
                 borderWidth: 3,
-                borderColor: isDark.value ? '#0f172a' : '#ffffff',
+                borderColor: isDark.value ? '#211A16' : '#FFFDFB',
             },
         ],
     };
@@ -406,8 +406,8 @@ const exportarExcel = async () => {
                 <div class="mb-8 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 no-print">
                     <div>
                         <div class="flex flex-wrap items-center gap-2 mb-1.5">
-                            <span class="badge badge-blue">
-                                <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
+                            <span class="badge badge-emerald">
+                                <span class="w-1.5 h-1.5 rounded-full bg-[#006A6A] dark:bg-[#9FF1F0]"></span>
                                 <span>Módulo de Analítica</span>
                             </span>
                             <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">
@@ -478,17 +478,17 @@ const exportarExcel = async () => {
                             <p class="text-xs font-semibold text-slate-500 dark:text-slate-400 tracking-wide uppercase">
                                 Asistencia Promedio Hoy
                             </p>
-                            <h2 class="kpi-number text-sky-600 dark:text-sky-400">
+                            <h2 class="kpi-number text-[#006A6A] dark:text-[#9FF1F0]">
                                 {{ kpis.promedioAsistenciaHoy }}%
                             </h2>
                             <div class="flex items-center gap-1.5 mt-2">
-                                <span class="inline-block w-2 h-2 rounded-full bg-sky-500"></span>
-                                <span class="text-xs font-semibold text-sky-700 dark:text-sky-300">
+                                <span class="inline-block w-2 h-2 rounded-full bg-[#1F7A7A]"></span>
+                                <span class="text-xs font-semibold text-[#004F50] dark:text-[#9FF1F0]">
                                     {{ kpis.asistenciasHoy }} de {{ kpis.totalAlumnos }} alumnos activos
                                 </span>
                             </div>
                         </div>
-                        <div class="kpi-icon bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-100 dark:border-sky-500/25 shadow-sm">
+                        <div class="kpi-icon bg-[#E6F8F7] dark:bg-[#006A6A]/25 text-[#006A6A] dark:text-[#9FF1F0] border border-[#9FF1F0] dark:border-[#67B8B8]/25 shadow-sm">
                             <AppIcon name="trending-up" size="w-6 h-6" />
                         </div>
                     </article>
@@ -527,7 +527,7 @@ const exportarExcel = async () => {
                                     Historial de asistencias en las {{ etiquetaPeriodo }}
                                 </p>
                             </div>
-                            <div class="w-9 h-9 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                            <div class="w-9 h-9 rounded-xl bg-[#1F7A7A]/15 text-[#006A6A] dark:text-[#9FF1F0] flex items-center justify-center shrink-0">
                                 <AppIcon name="chart-bar" size="w-4 h-4" />
                             </div>
                         </div>
@@ -552,7 +552,7 @@ const exportarExcel = async () => {
                                     Participación en el total escolar autorizado
                                 </p>
                             </div>
-                            <div class="w-9 h-9 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+                            <div class="w-9 h-9 rounded-xl bg-[#B83B2A]/12 text-[#962315] dark:text-[#FF8A77] flex items-center justify-center shrink-0">
                                 <AppIcon name="chart-pie" size="w-4 h-4" />
                             </div>
                         </div>
@@ -582,7 +582,7 @@ const exportarExcel = async () => {
                 <section class="premium-card-static overflow-hidden mb-8">
                     <div class="p-5 sm:p-6 border-b border-slate-200/70 dark:border-white/[0.08] flex items-center justify-between gap-4 bg-slate-50/50 dark:bg-slate-900/40">
                         <div class="flex items-center gap-3.5">
-                            <div class="w-11 h-11 rounded-2xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0 border border-sky-500/20">
+                            <div class="w-11 h-11 rounded-2xl bg-[#1F7A7A]/15 text-[#006A6A] dark:text-[#9FF1F0] flex items-center justify-center shrink-0 border border-[#1F7A7A]/25">
                                 <AppIcon name="calendar" size="w-5 h-5" />
                             </div>
                             <div>
@@ -632,7 +632,7 @@ const exportarExcel = async () => {
 
                             <div class="w-full bg-slate-100 dark:bg-slate-700 rounded-full h-2 overflow-hidden">
                                 <div
-                                    class="bg-sky-500 h-2 rounded-full transition-all duration-500"
+                                    class="bg-[#006A6A] dark:bg-[#67B8B8] h-2 rounded-full transition-all duration-500"
                                     :style="{ width: `${Math.min(100, evento.porcentaje)}%` }"
                                 ></div>
                             </div>
@@ -740,7 +740,7 @@ const exportarExcel = async () => {
                                         </span>
                                     </td>
                                     <td>
-                                        <span class="inline-block font-bold text-xs text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-500/10 px-2.5 py-1 rounded-md uppercase border border-sky-200/50 dark:border-sky-500/20">
+                                        <span class="inline-block font-bold text-xs text-[#004F50] dark:text-[#9FF1F0] bg-[#E6F8F7] dark:bg-[#006A6A]/25 px-2.5 py-1 rounded-md uppercase border border-[#8CDDDD]/70 dark:border-[#67B8B8]/25">
                                             {{ tutor.nombre_alumno }}
                                         </span>
                                     </td>
@@ -809,7 +809,7 @@ const exportarExcel = async () => {
 
                             <div class="text-xs">
                                 <span class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Alumno vinculado</span>
-                                <span class="inline-block font-bold text-[11px] text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-500/10 px-2 py-0.5 rounded uppercase">
+                                <span class="inline-block font-bold text-[11px] text-[#004F50] dark:text-[#9FF1F0] bg-[#E6F8F7] dark:bg-[#006A6A]/25 px-2 py-0.5 rounded uppercase">
                                     {{ tutor.nombre_alumno }}
                                 </span>
                             </div>

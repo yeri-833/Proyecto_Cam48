@@ -148,12 +148,12 @@ const conteoEstado = (estado) => {
                     <button
                         type="button"
                         class="premium-card-static p-4 text-left transition-[border-color,transform] active:scale-[0.99] cursor-pointer"
-                        :class="estadoFiltro === 'pendiente' ? 'ring-2 ring-sky-500/40 border-sky-400 dark:border-sky-500/60' : 'hover:border-sky-300 dark:hover:border-sky-500/40'"
+                        :class="estadoFiltro === 'pendiente' ? 'ring-2 ring-[#006A6A]/40 border-[#1F7A7A] dark:border-[#67B8B8]/60' : 'hover:border-[#67B8B8] dark:hover:border-[#67B8B8]/40'"
                         @click="filtrar(estadoFiltro === 'pendiente' ? 'todos' : 'pendiente')"
                     >
-                        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pendientes</p>
-                        <p class="font-display font-black text-2xl sm:text-3xl text-sky-600 dark:text-sky-400 tabular-nums mt-1">{{ pendientesAnimado }}</p>
-                        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Listas para procesar</p>
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-[#59413D] dark:text-[#CBBAB2]">Pendientes</p>
+                        <p class="font-display font-black text-2xl sm:text-3xl text-[#006A6A] dark:text-[#9FF1F0] tabular-nums mt-1">{{ pendientesAnimado }}</p>
+                        <p class="text-[11px] text-[#59413D] dark:text-[#CBBAB2] mt-1">Listas para procesar</p>
                     </button>
 
                     <button
@@ -202,7 +202,7 @@ const conteoEstado = (estado) => {
                                 v-for="p in plantillasRapidas"
                                 :key="p.etiqueta"
                                 type="button"
-                                class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-sky-500/15 border border-slate-200/80 dark:border-white/10 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer transition-colors"
+                                class="px-2.5 py-1 rounded-lg bg-[#F5EFE4] hover:bg-[#E6F8F7] dark:bg-[#2B211B] dark:hover:bg-[#006A6A]/25 border border-[#E0BFB9]/80 dark:border-white/10 text-[11px] font-bold text-[#231A14] dark:text-[#F5EFE4] cursor-pointer transition-colors"
                                 @click="aplicarPlantilla(p)"
                             >
                                 {{ p.etiqueta }}

@@ -1,10 +1,22 @@
 <script setup>
-import { Head, Link, useForm } from '@inertiajs/vue3';
-import { onMounted, ref } from 'vue';
+import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import AlertCenter from '@/Components/AlertCenter.vue';
 import AppIcon from '@/Components/AppIcon.vue';
 import ApplicationLogo from '@/Components/ApplicationLogo.vue';
+import { useAlertas } from '@/composables/useAlertas';
+import { mountLoginFluidCanvas } from '@/utils/loginFluidCanvas';
+import {
+    animateBlurInEnter,
+    animateBlurOutLeave,
+    animateIconPop,
+    animateInlineBanner,
+    animateShakeError,
+    animateStaggerReveal,
+    prefersReducedMotion,
+} from '@/utils/motionEngine';
 
-defineProps({
+const props = defineProps({
     canResetPassword: {
         type: Boolean,
         default: true,
@@ -15,6 +27,9 @@ defineProps({
     },
 });
 
+const page = usePage();
+const { exito: alertaExito, error: alertaError, limpiarAlertas } = useAlertas();
+
 const form = useForm({
     email: '',
     password: '',
@@ -23,6 +38,65 @@ const form = useForm({
 
 const isPasswordVisible = ref(false);
 const isDark = ref(false);
+const horaActual = ref('');
+
+const escenas = [
+    {
+        id: 'familia',
+        etiqueta: 'Control en puerta',
+        titulo: 'Control escolar seguro para cada familia.',
+        descripcion:
+            'Registra asistencias QR en segundos y mantén a madres, padres y tutores siempre informados.',
+    },
+    {
+        id: 'credenciales',
+        etiqueta: 'Identidad digital',
+        titulo: 'Credenciales verificadas en cada acceso.',
+        descripcion:
+            'Lectura rápida en puerta con firma digital verificable y resguardo estricto de datos escolares.',
+    },
+    {
+        id: 'agenda',
+        etiqueta: 'Gestión integral',
+        titulo: 'Agenda, juntas y seguimiento en un solo lugar.',
+        descripcion:
+            'Organiza el calendario escolar, convocatorias familiares y reportes sin complicaciones.',
+    },
+];
+
+const escenaIndice = ref(0);
+const escenaActual = computed(() => escenas[escenaIndice.value]);
+const carruselPausado = ref(false);
+
+const columnaIzquierdaRef = ref(null);
+const formWrapperRef = ref(null);
+const panelVisualRef = ref(null);
+const fluidCanvasRef = ref(null);
+const themeIconRef = ref(null);
+const passwordIconRef = ref(null);
+
+let limpiarReveal = null;
+let limpiarCanvas = null;
+let relojIntervalId = null;
+let carruselIntervalId = null;
+
+const actualizarHora = () => {
+    try {
+        horaActual.value = new Intl.DateTimeFormat('es-MX', {
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+            timeZone: 'America/Mexico_City',
+        }).format(new Date());
+    } catch {
+        const ahora = new Date();
+        horaActual.value = `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`;
+    }
+};
+
+const seleccionarEscena = (idx) => {
+    escenaIndice.value = idx;
+};
 
 onMounted(() => {
     const saved = localStorage.getItem('theme');
@@ -30,222 +104,351 @@ onMounted(() => {
         saved === 'dark' ||
         (saved === null && window.matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.classList.toggle('dark', isDark.value);
+
+    actualizarHora();
+    relojIntervalId = window.setInterval(actualizarHora, 30000);
+
+    const nodos = columnaIzquierdaRef.value?.querySelectorAll('[data-login-reveal]') ?? [];
+    limpiarReveal = animateStaggerReveal(nodos, {
+        distance: 12,
+        duration: 400,
+        stagger: 45,
+        delay: 20,
+    });
+
+    limpiarCanvas = mountLoginFluidCanvas(fluidCanvasRef.value, panelVisualRef.value);
+
+    if (!prefersReducedMotion()) {
+        carruselIntervalId = window.setInterval(() => {
+            if (!carruselPausado.value && !document.hidden) {
+                escenaIndice.value = (escenaIndice.value + 1) % escenas.length;
+            }
+        }, 6800);
+    }
+
+    if (props.status) {
+        alertaExito(props.status, 'Estado de acceso');
+    }
 });
+
+onUnmounted(() => {
+    if (relojIntervalId !== null) {
+        window.clearInterval(relojIntervalId);
+    }
+    if (carruselIntervalId !== null) {
+        window.clearInterval(carruselIntervalId);
+    }
+    limpiarReveal?.();
+    limpiarCanvas?.();
+});
+
+watch(
+    () => page.props.flash,
+    (flash) => {
+        if (!flash) {
+            return;
+        }
+        if (flash.error) {
+            alertaError(flash.error, 'Acceso no verificado');
+            animateShakeError(formWrapperRef.value);
+        }
+        if (flash.success) {
+            const titulo = String(flash.success).toLowerCase().includes('cerrada')
+                ? 'Sesión cerrada'
+                : 'Acceso';
+            alertaExito(flash.success, titulo);
+        }
+    },
+    { immediate: true, deep: true }
+);
 
 const toggleTheme = () => {
     isDark.value = !isDark.value;
     document.documentElement.classList.toggle('dark', isDark.value);
     localStorage.setItem('theme', isDark.value ? 'dark' : 'light');
+    nextTick(() => {
+        animateIconPop(themeIconRef.value, { rotateDeg: isDark.value ? -28 : 28 });
+    });
 };
 
+const togglePasswordVisibility = () => {
+    isPasswordVisible.value = !isPasswordVisible.value;
+    nextTick(() => {
+        animateIconPop(passwordIconRef.value, { rotateDeg: isPasswordVisible.value ? 12 : -12 });
+    });
+};
+
+const alEntrarBanner = (el, done) => animateInlineBanner(el, done);
+const alEntrarEscena = (el, done) => animateBlurInEnter(el, done);
+const alSalirEscena = (el, done) => animateBlurOutLeave(el, done);
+
 const submit = () => {
+    limpiarAlertas();
     form.post('/login', {
+        onError: (errores) => {
+            animateShakeError(formWrapperRef.value);
+            const primerMensaje =
+                errores.email ||
+                errores.password ||
+                'Las credenciales no coinciden con ninguna cuenta registrada.';
+            alertaError(primerMensaje, 'No se pudo iniciar sesión');
+        },
         onFinish: () => form.reset('password'),
     });
 };
 </script>
 
 <template>
-    <div class="min-h-screen bg-slate-50 dark:bg-[#0b0f19] flex flex-col md:flex-row font-sans transition-colors duration-300">
+    <div class="min-h-screen bg-[#FFF8F5] dark:bg-[#15100D] text-[#231A14] dark:text-[#F5EFE4] grid grid-cols-1 lg:grid-cols-2 font-sans transition-colors duration-300">
         <Head title="Acceso al Sistema" />
 
-        <!-- Columna izquierda institucional (v1.4.8) -->
-        <section class="hidden md:flex md:w-5/12 lg:w-1/2 bg-[#0c1322] text-white p-10 lg:p-14 flex-col justify-between relative overflow-hidden border-r border-slate-800/80">
-            <div class="absolute -top-24 -left-24 w-96 h-96 bg-sky-500/10 rounded-full blur-[100px] pointer-events-none" aria-hidden="true"></div>
-            <div class="absolute -bottom-24 -right-24 w-96 h-96 bg-purple-500/10 rounded-full blur-[100px] pointer-events-none" aria-hidden="true"></div>
+        <!-- Alertas flotantes animadas por JS (esquina superior derecha libre sobre el lienzo visual) -->
+        <AlertCenter position="login" />
 
-            <div class="relative z-10">
-                <div class="inline-flex items-center bg-white/[0.08] backdrop-blur-xl px-5 py-3 rounded-2xl border border-white/10 shadow-sm">
-                    <ApplicationLogo variant="horizontal" force-theme="dark" size="h-12 lg:h-14" alt="CAM Tonalpouhqui #48" />
-                </div>
-            </div>
-
-            <div class="relative z-10 max-w-lg my-auto py-8">
-                <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-sky-400/10 border border-sky-400/20 text-sky-300 text-xs font-semibold mb-6">
-                    <span class="w-2 h-2 rounded-full bg-sky-400"></span>
-                    <span>Plataforma Institucional Oficial</span>
-                </div>
-
-                <h1 class="font-display font-black text-4xl lg:text-5xl text-white tracking-tight leading-[1.1] mb-5">
-                    Gestión Escolar <br />
-                    <span class="text-transparent bg-clip-text bg-gradient-to-r from-sky-400 via-blue-200 to-white">
-                        Confiable y Precisa
-                    </span>
-                </h1>
-
-                <p class="text-slate-300 text-base leading-relaxed mb-8 font-normal max-w-md">
-                    Control centralizado de asistencias QR en tiempo real, expedientes estudiantiles y comunicación escolar automatizada.
-                </p>
-
-                <div class="grid grid-cols-2 gap-3.5 max-w-md">
-                    <div class="bg-white/[0.05] backdrop-blur-md p-3.5 rounded-2xl border border-white/[0.08] flex items-center gap-3">
-                        <div class="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-400 flex items-center justify-center shrink-0">
-                            <AppIcon name="qr" size="w-4 h-4" />
-                        </div>
-                        <div>
-                            <p class="text-xs font-bold text-white leading-tight">Pase de Lista</p>
-                            <p class="text-[11px] text-slate-300 mt-0.5">Lectura QR y USB</p>
-                        </div>
-                    </div>
-
-                    <div class="bg-white/[0.05] backdrop-blur-md p-3.5 rounded-2xl border border-white/[0.08] flex items-center gap-3">
-                        <div class="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
-                            <AppIcon name="send" size="w-4 h-4" />
-                        </div>
-                        <div>
-                            <p class="text-xs font-bold text-white leading-tight">Telegram Sync</p>
-                            <p class="text-[11px] text-slate-300 mt-0.5">Alertas a tutores</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="relative z-10 text-xs text-slate-400 font-medium flex items-center justify-between border-t border-white/[0.08] pt-6">
-                <span>Centro de Atención Múltiple #48</span>
-                <span class="tabular-nums">Ciclo Escolar 2025-2026</span>
-            </div>
-        </section>
-
-        <!-- Botón flotante de tema -->
-        <button
-            type="button"
-            class="btn-icon fixed top-4 right-4 z-30"
-            :title="isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
-            :aria-label="isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
-            @click="toggleTheme"
+        <!-- Mitad izquierda: Minimalista en Papel Amate (estilo CubeFactory / CAM Tonalpouhqui) -->
+        <main
+            ref="columnaIzquierdaRef"
+            class="relative flex flex-col justify-between px-6 sm:px-10 lg:px-14 py-6 sm:py-8 min-h-screen"
         >
-            <AppIcon v-if="!isDark" name="moon" size="w-4 h-4" />
-            <AppIcon v-else name="sun" size="w-4 h-4 text-amber-400" />
-        </button>
+            <!-- Encabezado superior: Marca arriba a la izquierda + selector de tema discreto -->
+            <header data-login-reveal class="flex items-center justify-between gap-4">
+                <div class="inline-flex items-center gap-2.5 min-w-0">
+                    <ApplicationLogo
+                        variant="horizontal"
+                        size="h-9 sm:h-10"
+                        alt="CAM #48 Tonalpouhqui"
+                    />
+                </div>
 
-        <!-- Columna derecha: Formulario de acceso -->
-        <main class="w-full md:w-7/12 lg:w-1/2 flex items-center justify-center p-6 sm:p-8 lg:p-12 xl:p-16 relative">
-            <div class="w-full max-w-md">
-                <div class="mb-5 flex flex-col items-center text-center">
-                    <div class="mb-3 flex justify-center w-full">
-                        <ApplicationLogo
-                            variant="completo"
-                            size="h-36 sm:h-40 md:h-44 lg:h-48"
-                            alt="Centro de Atención Múltiple Tonalpouhqui #48"
-                        />
-                    </div>
-                    <h2 class="font-display font-black text-2xl sm:text-3xl text-slate-900 dark:text-white tracking-tight">
-                        Iniciar Sesión
-                    </h2>
-                    <p class="text-slate-500 dark:text-slate-400 text-sm mt-1.5 font-normal max-w-sm">
-                        Ingresa tus credenciales autorizadas para acceder a la administración de FamilyLock.
+                <button
+                    type="button"
+                    class="w-10 h-10 rounded-full bg-[#FFFFFF] dark:bg-[#2B211B] border border-[#E0BFB9] dark:border-white/10 text-[#59413D] dark:text-[#D8C7BF] hover:bg-[#F5EFE4] dark:hover:bg-[#3A2D25] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                    :title="isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
+                    :aria-label="isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
+                    @click="toggleTheme"
+                >
+                    <span ref="themeIconRef" class="inline-flex items-center justify-center">
+                        <AppIcon v-if="!isDark" name="moon" size="w-4 h-4" />
+                        <AppIcon v-else name="sun" size="w-4 h-4 text-[#DEA02B]" />
+                    </span>
+                </button>
+            </header>
+
+            <!-- Bloque central del formulario sin caja pesada -->
+            <div ref="formWrapperRef" class="w-full max-w-[368px] mx-auto my-auto py-10">
+                <div data-login-reveal class="mb-7">
+                    <h1 class="font-display font-bold text-[28px] sm:text-[32px] text-[#231A14] dark:text-[#FFF8F5] tracking-[-0.025em] leading-tight">
+                        Bienvenido de nuevo
+                    </h1>
+                    <p class="mt-2 text-sm text-[#59413D] dark:text-[#CBBAB2]">
+                        Ingresa tus credenciales institucionales para entrar a FamilyLock.
                     </p>
                 </div>
 
-                <div
-                    v-if="status"
-                    role="status"
-                    class="badge-emerald mb-6 p-4 rounded-2xl border text-xs font-semibold flex items-center gap-3 w-full justify-start normal-case tracking-normal"
-                >
-                    <AppIcon name="check-circle" size="w-4 h-4 shrink-0" />
-                    <span>{{ status }}</span>
-                </div>
+                <Transition :css="false" @enter="alEntrarBanner">
+                    <div
+                        v-if="status"
+                        role="status"
+                        class="mb-5 p-3.5 rounded-lg bg-[#E6F8F7] dark:bg-[#006A6A]/25 border border-[#8CDDDD] dark:border-[#67B8B8]/40 text-[#004F50] dark:text-[#9FF1F0] text-xs font-semibold flex items-center gap-2.5"
+                    >
+                        <AppIcon name="check-circle" size="w-4 h-4 shrink-0" />
+                        <span>{{ status }}</span>
+                    </div>
+                </Transition>
 
                 <form class="space-y-4" @submit.prevent="submit">
-                    <div>
-                        <label for="email" class="field-label">
-                            Correo Electrónico
+                    <div data-login-reveal class="space-y-1.5">
+                        <label
+                            for="email"
+                            class="block text-[13px] font-medium text-[#59413D] dark:text-[#D8C7BF]"
+                        >
+                            Correo electrónico
                         </label>
-                        <div class="relative">
-                            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                                <AppIcon name="mail" size="w-4 h-4" />
-                            </div>
-                            <input
-                                id="email"
-                                v-model="form.email"
-                                type="email"
-                                required
-                                autofocus
-                                autocomplete="username"
-                                class="input-premium w-full !pl-10 pr-4"
-                                placeholder="usuario@cam48.local"
-                                :aria-invalid="Boolean(form.errors.email)"
-                            />
-                        </div>
-                        <p v-if="form.errors.email" role="alert" class="field-error">
-                            {{ form.errors.email }}
-                        </p>
+                        <input
+                            id="email"
+                            v-model="form.email"
+                            type="email"
+                            required
+                            autofocus
+                            autocomplete="username"
+                            placeholder="usuario@cam48.local"
+                            :aria-invalid="Boolean(form.errors.email)"
+                            class="w-full h-[44px] px-3.5 rounded-lg bg-white dark:bg-[#211A16] text-[#231A14] dark:text-[#FFF8F5] text-sm placeholder:text-[#745B56] dark:placeholder:text-[#A7938A] border border-[#E0BFB9] dark:border-white/15 hover:border-[#B9928A] dark:hover:border-white/25 focus:border-[#006A6A] dark:focus:border-[#67B8B8] focus:ring-2 focus:ring-[#006A6A]/15 outline-2 outline-transparent transition-[border-color,box-shadow,background-color] duration-150"
+                            :class="form.errors.email ? '!border-[#962315] dark:!border-[#FF8A77] !ring-2 !ring-[#962315]/15' : ''"
+                        />
+                        <Transition :css="false" @enter="alEntrarBanner">
+                            <p v-if="form.errors.email" role="alert" class="field-error !mt-1">
+                                {{ form.errors.email }}
+                            </p>
+                        </Transition>
                     </div>
 
-                    <div>
-                        <div class="flex justify-between items-center mb-2 gap-2">
-                            <label for="password" class="field-label !mb-0">
-                                Contraseña
-                            </label>
-                            <Link
-                                v-if="canResetPassword"
-                                href="/forgot-password"
-                                class="text-xs font-semibold text-primary hover:text-sky-600 dark:text-sky-400 transition-colors hover:underline"
-                            >
-                                ¿Olvidaste tu contraseña?
-                            </Link>
-                        </div>
+                    <div data-login-reveal class="space-y-1.5">
+                        <label
+                            for="password"
+                            class="block text-[13px] font-medium text-[#59413D] dark:text-[#D8C7BF]"
+                        >
+                            Contraseña
+                        </label>
                         <div class="relative">
-                            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                                <AppIcon name="lock" size="w-4 h-4" />
-                            </div>
                             <input
                                 id="password"
                                 v-model="form.password"
                                 :type="isPasswordVisible ? 'text' : 'password'"
                                 required
                                 autocomplete="current-password"
-                                class="input-premium w-full !pl-10 !pr-12"
                                 placeholder="Ingresa tu contraseña"
                                 :aria-invalid="Boolean(form.errors.password)"
+                                class="w-full h-[44px] pl-3.5 pr-11 rounded-lg bg-white dark:bg-[#211A16] text-[#231A14] dark:text-[#FFF8F5] text-sm placeholder:text-[#745B56] dark:placeholder:text-[#A7938A] border border-[#E0BFB9] dark:border-white/15 hover:border-[#B9928A] dark:hover:border-white/25 focus:border-[#006A6A] dark:focus:border-[#67B8B8] focus:ring-2 focus:ring-[#006A6A]/15 outline-2 outline-transparent transition-[border-color,box-shadow,background-color] duration-150"
+                                :class="form.errors.password ? '!border-[#962315] dark:!border-[#FF8A77] !ring-2 !ring-[#962315]/15' : ''"
                             />
                             <button
                                 type="button"
-                                class="absolute inset-y-0 right-0 min-w-[44px] flex items-center justify-center text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
+                                class="absolute inset-y-0 right-0 min-w-[44px] flex items-center justify-center text-[#745B56] hover:text-[#231A14] dark:text-[#CBBAB2] dark:hover:text-[#FFF8F5] cursor-pointer"
                                 :aria-label="isPasswordVisible ? 'Ocultar contraseña' : 'Ver contraseña'"
                                 :aria-pressed="isPasswordVisible"
-                                @click="isPasswordVisible = !isPasswordVisible"
+                                @click="togglePasswordVisibility"
                             >
-                                <AppIcon :name="isPasswordVisible ? 'eye-off' : 'eye'" size="w-4 h-4" />
+                                <span ref="passwordIconRef" class="inline-flex items-center justify-center">
+                                    <AppIcon :name="isPasswordVisible ? 'eye-off' : 'eye'" size="w-4 h-4" />
+                                </span>
                             </button>
                         </div>
-                        <p v-if="form.errors.password" role="alert" class="field-error">
-                            {{ form.errors.password }}
-                        </p>
+                        <Transition :css="false" @enter="alEntrarBanner">
+                            <p v-if="form.errors.password" role="alert" class="field-error !mt-1">
+                                {{ form.errors.password }}
+                            </p>
+                        </Transition>
                     </div>
 
-                    <div class="flex items-center justify-between pt-1">
-                        <label class="inline-flex items-center min-h-[44px] cursor-pointer select-none group">
+                    <div data-login-reveal class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                        <label class="inline-flex items-center min-h-[44px] gap-2 cursor-pointer select-none">
                             <input
                                 v-model="form.remember"
                                 type="checkbox"
-                                class="w-4 h-4 rounded border-slate-300 dark:border-slate-700 accent-[#009FE3] cursor-pointer"
+                                class="w-4 h-4 rounded border-[#E0BFB9] dark:border-white/25 accent-[#006A6A] cursor-pointer"
                             />
-                            <span class="ml-2.5 text-xs font-medium text-slate-600 dark:text-slate-400 group-hover:text-slate-900 dark:group-hover:text-slate-200 transition-colors">
+                            <span class="text-xs font-medium text-[#59413D] dark:text-[#CBBAB2]">
                                 Mantener sesión activa
                             </span>
                         </label>
+
+                        <Link
+                            v-if="canResetPassword"
+                            href="/forgot-password"
+                            class="inline-flex items-center min-h-[44px] text-xs font-semibold text-[#006A6A] hover:text-[#004F50] dark:text-[#9FF1F0] dark:hover:text-white hover:underline transition-colors"
+                        >
+                            ¿Olvidaste tu contraseña?
+                        </Link>
                     </div>
 
-                    <div class="pt-1">
+                    <div data-login-reveal class="pt-1">
                         <button
                             type="submit"
                             :disabled="form.processing"
-                            class="btn-premium w-full py-3.5"
+                            class="w-full h-[46px] rounded-lg bg-[#231A14] hover:bg-[#3A2C23] dark:bg-[#006A6A] dark:hover:bg-[#1F7A7A] active:scale-[0.985] disabled:opacity-60 disabled:cursor-not-allowed text-[#FFF8F5] text-sm font-semibold shadow-sm transition-[background-color,transform,opacity] duration-150 flex items-center justify-center gap-2 cursor-pointer"
                         >
-                            <span>{{ form.processing ? 'Verificando acceso...' : 'Ingresar a FamilyLock' }}</span>
-                            <AppIcon v-if="!form.processing" name="arrow-right" size="w-4 h-4" />
+                            <svg
+                                v-if="form.processing"
+                                class="w-4 h-4 animate-spin shrink-0"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                aria-hidden="true"
+                            >
+                                <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity="0.3" stroke-width="2.5" />
+                                <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
+                            </svg>
+                            <span>{{ form.processing ? 'Verificando acceso...' : 'Iniciar sesión' }}</span>
                         </button>
                     </div>
                 </form>
 
-                <div class="mt-6 pt-5 border-t border-slate-200/70 dark:border-slate-800/80 text-center">
-                    <p class="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                        Sistema Administrativo Escolar · FamilyLock v1.4.9
-                    </p>
+                <div data-login-reveal class="mt-6 text-center">
+                    <Link
+                        href="/privacidad"
+                        class="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-2 text-xs font-medium text-[#59413D] dark:text-[#CBBAB2] hover:text-[#962315] dark:hover:text-[#FFDAD4] transition-colors hover:underline"
+                    >
+                        <AppIcon name="shield" size="w-3.5 h-3.5" />
+                        <span>Políticas de Privacidad</span>
+                    </Link>
                 </div>
             </div>
+
+            <!-- Pie discreto -->
+            <footer data-login-reveal class="flex items-center justify-between text-[11px] text-[#745B56] dark:text-[#A7938A] font-medium">
+                <span>Centro de Atención Múltiple #48</span>
+                <span class="tabular-nums">FamilyLock v1.4.9</span>
+            </footer>
         </main>
+
+        <!-- Mitad derecha: Marco visual enmarcado con Canvas JS fluido Códice y texto editorial abajo a la izquierda -->
+        <aside class="hidden lg:block p-3.5 xl:p-5 bg-[#FFF8F5] dark:bg-[#15100D]">
+            <div
+                ref="panelVisualRef"
+                class="relative w-full h-full min-h-[680px] rounded-2xl overflow-hidden bg-[#18120E] border border-[#E0BFB9]/70 dark:border-white/10 shadow-[0_24px_64px_-24px_rgba(35,26,20,0.48)] flex flex-col justify-between p-8 xl:p-10"
+                @mouseenter="carruselPausado = true"
+                @mouseleave="carruselPausado = false"
+            >
+                <!-- Lienzo fluido interactivo 60fps (JS Canvas 2D Códice) -->
+                <canvas
+                    ref="fluidCanvasRef"
+                    class="absolute inset-0 w-full h-full block pointer-events-none"
+                    aria-hidden="true"
+                ></canvas>
+
+                <!-- Barra superior sutil dentro del lienzo -->
+                <div class="relative z-10 flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#F5EFE4]/80">
+                    <span>CAM #48 · Tonalpouhqui</span>
+                    <span class="w-1 h-1 rounded-full bg-[#D99B26]" aria-hidden="true"></span>
+                    <span class="tabular-nums text-[#F5EFE4]/70">{{ horaActual || '08:00' }}</span>
+                </div>
+
+                <!-- Titular editorial blanco abajo a la izquierda -->
+                <div class="relative z-10 max-w-lg mt-auto pt-12">
+                    <Transition
+                        mode="out-in"
+                        :css="false"
+                        @enter="alEntrarEscena"
+                        @leave="alSalirEscena"
+                    >
+                        <div :key="escenaActual.id" class="space-y-3">
+                            <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#DEA02B]">
+                                {{ escenaActual.etiqueta }}
+                            </p>
+                            <h2 class="font-display font-bold text-3xl xl:text-[38px] text-[#FFF8F5] tracking-[-0.025em] leading-[1.12]">
+                                {{ escenaActual.titulo }}
+                            </h2>
+                            <p class="text-sm xl:text-[15px] text-[#F5EFE4]/90 leading-relaxed max-w-md">
+                                {{ escenaActual.descripcion }}
+                            </p>
+                        </div>
+                    </Transition>
+
+                    <!-- Selector manual de escenas -->
+                    <div class="mt-7 flex items-center gap-2" role="tablist" aria-label="Mensajes institucionales">
+                        <button
+                            v-for="(item, idx) in escenas"
+                            :key="item.id"
+                            type="button"
+                            role="tab"
+                            :aria-selected="escenaIndice === idx"
+                            :aria-label="`Mostrar mensaje ${idx + 1}: ${item.etiqueta}`"
+                            class="h-8 flex items-center cursor-pointer group"
+                            @click="seleccionarEscena(idx)"
+                        >
+                            <span
+                                class="block h-1 rounded-full transition-[width,background-color] duration-300"
+                                :class="
+                                    escenaIndice === idx
+                                        ? 'w-10 bg-[#FFF8F5]'
+                                        : 'w-5 bg-[#FFF8F5]/30 group-hover:bg-[#FFF8F5]/65'
+                                "
+                            ></span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </aside>
     </div>
 </template>
 

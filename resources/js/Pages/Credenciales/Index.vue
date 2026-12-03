@@ -88,7 +88,7 @@ const generarQr = async (item, ancho = 320) => {
         width: ancho,
         margin: 2,
         errorCorrectionLevel: 'M',
-        color: { dark: '#102944', light: '#ffffff' },
+        color: { dark: '#231A14', light: '#ffffff' },
     });
 };
 
@@ -210,9 +210,9 @@ const dibujarTextoMultilinea = (ctx, texto, x, y, maxWidth, lineHeight, maxLines
 };
 
 const colorAcentoRol = (rol) => {
-    if (rol === 'Alumno') return '#009FE3';
-    if (rol === 'Tutor') return '#D97706';
-    return '#7C3AED';
+    if (rol === 'Alumno') return '#006A6A';
+    if (rol === 'Tutor') return '#9F6D00';
+    return '#962315';
 };
 
 const dispararDescargaPng = (dataUrl, nombreArchivo) => {
@@ -256,14 +256,14 @@ const descargarCredencialPng = async () => {
             throw new Error('Canvas no disponible');
         }
 
-        // Fondo hoja limpia
-        ctx.fillStyle = '#f1f5f9';
+        // Fondo hoja limpia Papel Amate
+        ctx.fillStyle = '#F5EFE4';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
 
         const dibujarMarcoTarjeta = (x, y) => {
-            ctx.fillStyle = '#ffffff';
+            ctx.fillStyle = '#FFF8F5';
             ctx.fillRect(x, y, cardW, cardH);
-            ctx.strokeStyle = '#cbd5e1';
+            ctx.strokeStyle = '#E0BFB9';
             ctx.lineWidth = 3;
             ctx.strokeRect(x, y, cardW, cardH);
             ctx.fillStyle = acento;
@@ -275,23 +275,23 @@ const descargarCredencialPng = async () => {
         const fy = pad;
         dibujarMarcoTarjeta(fx, fy);
 
-        ctx.fillStyle = '#102944';
+        ctx.fillStyle = '#231A14';
         ctx.fillRect(fx, fy + 14, cardW, 136);
-        ctx.fillStyle = '#009FE3';
+        ctx.fillStyle = '#D99B26';
         ctx.fillRect(fx, fy + 150, cardW, 6);
 
         if (imgLogo) {
             ctx.drawImage(imgLogo, fx + 28, fy + 38, 86, 86);
         }
 
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = '#FFF8F5';
         ctx.font = 'bold 21px "Segoe UI", sans-serif';
         ctx.textAlign = 'left';
         ctx.fillText('CENTRO DE ATENCIÓN MÚLTIPLE #48', fx + 130, fy + 68, cardW - 150);
-        ctx.fillStyle = '#38BDF8';
+        ctx.fillStyle = '#9FF1F0';
         ctx.font = 'bold 20px "Segoe UI", sans-serif';
         ctx.fillText('TONALPOUHQUI', fx + 130, fy + 98, cardW - 150);
-        ctx.fillStyle = '#cbd5e1';
+        ctx.fillStyle = '#FFDEAE';
         ctx.font = '600 15px "Segoe UI", sans-serif';
         ctx.fillText('NANCHITAL, VERACRUZ', fx + 130, fy + 124, cardW - 150);
 
@@ -300,39 +300,39 @@ const descargarCredencialPng = async () => {
         const photoH = 228;
         const photoX = fx + (cardW - photoW) / 2;
         const photoY = fy + 195;
-        ctx.fillStyle = '#f8fafc';
+        ctx.fillStyle = '#FFF8F5';
         ctx.fillRect(photoX, photoY, photoW, photoH);
         if (imgFoto) {
             ctx.drawImage(imgFoto, photoX, photoY, photoW, photoH);
         } else {
-            ctx.fillStyle = '#94a3b8';
+            ctx.fillStyle = '#745B56';
             ctx.font = 'bold 18px "Segoe UI", sans-serif';
             ctx.textAlign = 'center';
             ctx.fillText('SIN FOTO', fx + cardW / 2, photoY + photoH / 2 + 6);
         }
-        ctx.strokeStyle = '#102944';
+        ctx.strokeStyle = '#231A14';
         ctx.lineWidth = 4;
         ctx.strokeRect(photoX, photoY, photoW, photoH);
 
         // Nombre del titular
-        ctx.fillStyle = '#102944';
+        ctx.fillStyle = '#231A14';
         ctx.font = 'bold 26px "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
         dibujarTextoMultilinea(ctx, String(item.nombre_completo || '').toUpperCase(), fx + cardW / 2, fy + 480, cardW - 60, 34, 2);
 
         if (item.subtitulo) {
-            ctx.fillStyle = '#64748b';
+            ctx.fillStyle = '#59413D';
             ctx.font = '600 18px "Segoe UI", sans-serif';
             ctx.fillText(String(item.subtitulo), fx + cardW / 2, fy + 558, cardW - 60);
         }
 
         // Matrícula / ID con ceros iniciales preservados
-        ctx.fillStyle = '#f0f9ff';
+        ctx.fillStyle = '#E6F8F7';
         ctx.fillRect(fx + 80, fy + 590, cardW - 160, 56);
-        ctx.strokeStyle = '#bae6fd';
+        ctx.strokeStyle = '#67B8B8';
         ctx.lineWidth = 2;
         ctx.strokeRect(fx + 80, fy + 590, cardW - 160, 56);
-        ctx.fillStyle = '#0369a1';
+        ctx.fillStyle = '#004F50';
         ctx.font = 'bold 17px "Segoe UI", sans-serif';
         ctx.fillText(`MATRÍCULA / ID: ${item.id}`, fx + cardW / 2, fy + 625, cardW - 180);
 
@@ -344,15 +344,15 @@ const descargarCredencialPng = async () => {
         ctx.fillText(String(item.etiqueta_rol || item.rol).toUpperCase(), fx + cardW / 2, fy + 708);
 
         // Pie frente
-        ctx.fillStyle = '#102944';
+        ctx.fillStyle = '#231A14';
         ctx.fillRect(fx, fy + cardH - 64, cardW, 64);
-        ctx.fillStyle = '#009FE3';
+        ctx.fillStyle = '#D99B26';
         ctx.fillRect(fx, fy + cardH - 66, cardW, 4);
-        ctx.fillStyle = '#e2e8f0';
+        ctx.fillStyle = '#F5EFE4';
         ctx.font = 'bold 15px "Segoe UI", sans-serif';
         ctx.textAlign = 'left';
         ctx.fillText(props.cicloEscolar.toUpperCase(), fx + 24, fy + cardH - 26);
-        ctx.fillStyle = '#38BDF8';
+        ctx.fillStyle = '#FFDEAE';
         ctx.textAlign = 'right';
         ctx.fillText('FAMILYLOCK', fx + cardW - 24, fy + cardH - 26);
 
@@ -361,20 +361,20 @@ const descargarCredencialPng = async () => {
         const by = pad;
         dibujarMarcoTarjeta(bx, by);
 
-        ctx.fillStyle = '#102944';
+        ctx.fillStyle = '#231A14';
         ctx.fillRect(bx, by + 14, cardW, 114);
-        ctx.fillStyle = '#009FE3';
+        ctx.fillStyle = '#D99B26';
         ctx.fillRect(bx, by + 128, cardW, 6);
 
         if (imgLogo) {
             ctx.drawImage(imgLogo, bx + 26, by + 34, 68, 68);
         }
 
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = '#FFF8F5';
         ctx.font = 'bold 19px "Segoe UI", sans-serif';
         ctx.textAlign = 'left';
         ctx.fillText('CAM #48 TONALPOUHQUI', bx + 110, by + 64);
-        ctx.fillStyle = '#38BDF8';
+        ctx.fillStyle = '#9FF1F0';
         ctx.font = 'bold 15px "Segoe UI", sans-serif';
         ctx.fillText('IDENTIFICACIÓN Y CONTROL DE ACCESO', bx + 110, by + 92);
 
@@ -384,7 +384,7 @@ const descargarCredencialPng = async () => {
         const qrBoxY = by + 178;
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize);
-        ctx.strokeStyle = '#102944';
+        ctx.strokeStyle = '#231A14';
         ctx.lineWidth = 4;
         ctx.strokeRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize);
 
@@ -392,35 +392,35 @@ const descargarCredencialPng = async () => {
             ctx.drawImage(imgQr, qrBoxX + 18, qrBoxY + 18, qrBoxSize - 36, qrBoxSize - 36);
         }
 
-        ctx.fillStyle = '#102944';
+        ctx.fillStyle = '#231A14';
         ctx.font = 'bold 22px "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText('ACCESO DIGITAL ESCOLAR', bx + cardW / 2, by + 602);
 
-        ctx.fillStyle = '#475569';
+        ctx.fillStyle = '#59413D';
         ctx.font = '500 16px "Segoe UI", sans-serif';
         ctx.fillText('Presenta este código en el lector óptico de', bx + cardW / 2, by + 636);
         ctx.fillText('FamilyLock para validar tu ingreso al plantel.', bx + cardW / 2, by + 660);
 
-        ctx.fillStyle = '#f1f5f9';
+        ctx.fillStyle = '#F5EFE4';
         ctx.fillRect(bx + 90, by + 694, cardW - 180, 44);
-        ctx.strokeStyle = '#cbd5e1';
+        ctx.strokeStyle = '#E0BFB9';
         ctx.lineWidth = 2;
         ctx.strokeRect(bx + 90, by + 694, cardW - 180, 44);
-        ctx.fillStyle = '#334155';
+        ctx.fillStyle = '#231A14';
         ctx.font = 'bold 16px Consolas, monospace';
         ctx.fillText(`TITULAR: ${item.id} · ${item.rol}`, bx + cardW / 2, by + 722);
 
         // Pie reverso
-        ctx.fillStyle = '#102944';
+        ctx.fillStyle = '#231A14';
         ctx.fillRect(bx, by + cardH - 64, cardW, 64);
-        ctx.fillStyle = '#009FE3';
+        ctx.fillStyle = '#D99B26';
         ctx.fillRect(bx, by + cardH - 66, cardW, 4);
-        ctx.fillStyle = '#cbd5e1';
+        ctx.fillStyle = '#F5EFE4';
         ctx.font = 'bold 14px "Segoe UI", sans-serif';
         ctx.textAlign = 'left';
         ctx.fillText('DOCUMENTO OFICIAL INTRANSFERIBLE', bx + 24, by + cardH - 26);
-        ctx.fillStyle = '#38BDF8';
+        ctx.fillStyle = '#FFDEAE';
         ctx.textAlign = 'right';
         ctx.fillText(props.cicloEscolar.toUpperCase(), bx + cardW - 24, by + cardH - 26);
 
@@ -539,13 +539,13 @@ const descargarSoloQrPng = async () => {
                                     :alt="item.nombre_completo"
                                     class="w-full h-full object-cover"
                                 />
-                                <span v-else class="font-display font-black text-sm text-sky-600 dark:text-sky-400">
+                                <span v-else class="font-display font-black text-sm text-[#006A6A] dark:text-[#9FF1F0]">
                                     {{ item.nombre_completo?.charAt(0) || 'C' }}
                                 </span>
                             </div>
                             <div class="min-w-0">
                                 <div class="flex items-center gap-2">
-                                    <span class="font-mono text-xs font-bold text-sky-700 dark:text-sky-400">{{ item.id }}</span>
+                                    <span class="font-mono text-xs font-bold text-[#006A6A] dark:text-[#9FF1F0]">{{ item.id }}</span>
                                     <span
                                         class="badge text-[10px]"
                                         :class="{
@@ -728,7 +728,7 @@ const descargarSoloQrPng = async () => {
                     />
                     <button
                         type="button"
-                        class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-sky-600 dark:hover:text-sky-300 transition-colors cursor-pointer"
+                        class="inline-flex items-center gap-1.5 text-xs font-semibold text-[#59413D] dark:text-[#CBBAB2] hover:text-[#006A6A] dark:hover:text-[#9FF1F0] transition-colors cursor-pointer"
                         @click="isCardFlipped = !isCardFlipped"
                     >
                         <AppIcon name="refresh" size="w-3.5 h-3.5" />

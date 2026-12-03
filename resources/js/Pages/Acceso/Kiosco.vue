@@ -227,10 +227,10 @@ const claseEstadoVisor = computed(() => {
 });
 
 const colorEsquinasVisor = computed(() => {
-    if (!ultimoResultado.value) return 'border-sky-400';
-    if (ultimoResultado.value.status === 'success') return 'border-emerald-400';
-    if (ultimoResultado.value.status === 'warning') return 'border-amber-400';
-    return 'border-rose-400';
+    if (!ultimoResultado.value) return 'border-[#67B8B8]';
+    if (ultimoResultado.value.status === 'success') return 'border-[#9FF1F0]';
+    if (ultimoResultado.value.status === 'warning') return 'border-[#DEA02B]';
+    return 'border-[#FF8A77]';
 });
 
 const tituloResultadoVisor = computed(() => {
@@ -761,11 +761,11 @@ const desbloquear = () => {
         <!-- ====================================================================== -->
         <div
             v-if="usarTerminalExclusiva"
-            class="min-h-screen bg-[#070b14] text-white font-sans flex flex-col relative overflow-x-hidden"
+            class="min-h-screen bg-[#15100D] text-[#FFF8F5] font-sans flex flex-col relative overflow-x-hidden"
             data-kiosco-layout="operador-terminal"
         >
             <!-- Cabecera dedicada de terminal -->
-            <header class="bg-slate-950/90 border-b border-white/[0.08] px-4 sm:px-6 md:px-10 py-3.5 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30">
+            <header class="bg-[#1D1612]/95 border-b border-white/[0.08] px-4 sm:px-6 md:px-10 py-3.5 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30">
                 <div class="flex items-center gap-3 sm:gap-4 min-w-0">
                     <ApplicationLogo
                         variant="horizontal"
@@ -775,10 +775,10 @@ const desbloquear = () => {
                     />
                     <div class="hidden md:block h-6 w-px bg-white/15"></div>
                     <div class="hidden md:flex flex-col">
-                        <span class="text-[11px] font-black uppercase tracking-[0.18em] text-sky-400 leading-none">
+                        <span class="text-[11px] font-black uppercase tracking-[0.18em] text-[#9FF1F0] leading-none">
                             Terminal de Puerta · Solo QR
                         </span>
-                        <span v-if="usuario" class="text-xs text-slate-300 font-semibold mt-1">
+                        <span v-if="usuario" class="text-xs text-[#DDD0C7] font-semibold mt-1">
                             {{ usuario.name }} · {{ usuario.role }}
                         </span>
                     </div>
@@ -786,11 +786,11 @@ const desbloquear = () => {
 
                 <div class="flex flex-wrap items-center gap-2">
                     <!-- Solo modos automáticos: Lector USB y Cámara Web -->
-                    <div class="inline-flex p-1 rounded-xl bg-slate-900 border border-white/10 text-xs font-bold">
+                    <div class="inline-flex p-1 rounded-xl bg-[#2B211B] border border-white/10 text-xs font-bold">
                         <button
                             type="button"
                             class="min-h-[40px] px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                            :class="modoLectura === 'USB' ? 'bg-sky-500 text-slate-950 shadow-sm' : 'text-slate-300 hover:text-white'"
+                            :class="modoLectura === 'USB' ? 'bg-[#006A6A] text-white shadow-sm' : 'text-[#DDD0C7] hover:text-white'"
                             @click="cambiarModoLectura('USB')"
                         >
                             <AppIcon name="barcode" size="w-3.5 h-3.5" />
@@ -799,7 +799,7 @@ const desbloquear = () => {
                         <button
                             type="button"
                             class="min-h-[40px] px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                            :class="modoLectura === 'CAMARA' ? 'bg-sky-500 text-slate-950 shadow-sm' : 'text-slate-300 hover:text-white'"
+                            :class="modoLectura === 'CAMARA' ? 'bg-[#006A6A] text-white shadow-sm' : 'text-[#DDD0C7] hover:text-white'"
                             @click="cambiarModoLectura('CAMARA')"
                         >
                             <AppIcon name="camera" size="w-3.5 h-3.5" />
@@ -872,7 +872,7 @@ const desbloquear = () => {
                         <span class="text-5xl sm:text-6xl md:text-[68px] font-black text-white font-mono tracking-tight tabular-nums leading-none">
                             {{ horaDigitos || horaActual }}
                         </span>
-                        <span v-if="horaMeridiano" class="text-lg sm:text-xl font-black font-mono text-sky-400 ml-2 tracking-wider uppercase">
+                        <span v-if="horaMeridiano" class="text-lg sm:text-xl font-black font-mono text-[#DEA02B] ml-2 tracking-wider uppercase">
                             {{ horaMeridiano }}
                         </span>
                     </div>
@@ -897,17 +897,17 @@ const desbloquear = () => {
 
                 <!-- Franja informativa (cero selectores manuales): contador del día + juntas con detección automática -->
                 <div class="w-full max-w-2xl flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                    <div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-xs font-bold text-slate-200 self-start sm:self-auto">
-                        <AppIcon name="check-circle" size="w-4 h-4 text-emerald-400" />
+                    <div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#241B16]/90 border border-white/10 text-xs font-bold text-[#F5EFE4] self-start sm:self-auto">
+                        <AppIcon name="check-circle" size="w-4 h-4 text-[#67B8B8]" />
                         <span>Accesos registrados hoy:</span>
-                        <span class="font-mono font-black text-sky-400 tabular-nums">{{ totalHoyAnimado }}</span>
+                        <span class="font-mono font-black text-[#9FF1F0] tabular-nums">{{ totalHoyAnimado }}</span>
                     </div>
 
                     <div
                         v-if="eventosHoy.length > 0"
-                        class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-sky-500/15 border border-sky-400/30 text-xs font-bold text-sky-200 self-start sm:self-auto"
+                        class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#006A6A]/25 border border-[#67B8B8]/35 text-xs font-bold text-[#9FF1F0] self-start sm:self-auto"
                     >
-                        <AppIcon name="calendar" size="w-4 h-4 text-sky-400 shrink-0" />
+                        <AppIcon name="calendar" size="w-4 h-4 text-[#DEA02B] shrink-0" />
                         <span v-if="eventosHoy.length === 1" class="truncate">
                             Junta automática hoy: {{ eventosHoy[0].nombre_evento }} ({{ eventosHoy[0].fecha_legible }})
                         </span>
@@ -946,14 +946,14 @@ const desbloquear = () => {
 
                     <div class="flex items-center justify-between gap-2 text-xs text-slate-300 relative z-10">
                         <span class="inline-flex items-center gap-2 font-bold uppercase tracking-wider text-[11px]">
-                            <AppIcon name="barcode" size="w-4 h-4 text-sky-400" />
+                            <AppIcon name="barcode" size="w-4 h-4 text-[#9FF1F0]" />
                             <span>Lector USB automático</span>
                         </span>
                         <span
                             class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border"
                             :class="
                                 procesando
-                                    ? 'bg-sky-500/20 text-sky-200 border-sky-400/40'
+                                    ? 'bg-[#006A6A]/35 text-[#9FF1F0] border-[#67B8B8]/45'
                                     : usbEnfocado
                                       ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35'
                                       : 'bg-white/10 text-slate-300 border-white/15'
@@ -966,7 +966,7 @@ const desbloquear = () => {
                     <div class="my-6 flex-1 flex items-center justify-center relative z-10">
                         <Transition name="kiosk-state" mode="out-in">
                             <div v-if="!ultimoResultado" key="op-idle" class="text-center space-y-4 max-w-md mx-auto">
-                                <div class="w-24 h-24 rounded-3xl bg-sky-500/15 border border-sky-400/30 text-sky-300 flex items-center justify-center mx-auto">
+                                <div class="w-24 h-24 rounded-3xl bg-[#006A6A]/25 border border-[#67B8B8]/40 text-[#9FF1F0] flex items-center justify-center mx-auto">
                                     <AppIcon name="qr" size="w-12 h-12" />
                                 </div>
                                 <div>
@@ -994,7 +994,7 @@ const desbloquear = () => {
                                                 :alt="ultimoResultado.persona || 'Titular'"
                                                 class="w-full h-full object-cover"
                                             />
-                                            <span v-else class="font-display font-black text-2xl text-sky-300">
+                                            <span v-else class="font-display font-black text-2xl text-[#9FF1F0]">
                                                 {{ ultimoResultado.persona?.charAt(0)?.toUpperCase() || '!' }}
                                             </span>
                                         </div>
@@ -1056,7 +1056,7 @@ const desbloquear = () => {
                                             <span v-if="ultimoResultado.rol" class="px-2 py-0.5 rounded bg-white/10">
                                                 {{ ultimoResultado.rol }}
                                             </span>
-                                            <span v-if="ultimoResultado.identificador" class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-200">
+                                            <span v-if="ultimoResultado.identificador" class="px-2 py-0.5 rounded bg-[#006A6A]/35 text-[#9FF1F0]">
                                                 ID: {{ ultimoResultado.identificador }}
                                             </span>
                                             <span v-if="ultimoResultado.hora" class="tabular-nums text-emerald-300 font-bold">
@@ -1093,7 +1093,7 @@ const desbloquear = () => {
                         <button
                             v-if="ultimoResultado"
                             type="button"
-                            class="text-sky-300 hover:text-white font-bold underline cursor-pointer"
+                            class="text-[#9FF1F0] hover:text-white font-bold underline cursor-pointer"
                             @click.stop="limpiarResultadoVisor"
                         >
                             Listo para siguiente
@@ -1103,12 +1103,12 @@ const desbloquear = () => {
 
                 <!-- Visor Cámara Web (Operador / Bloqueado) -->
                 <section v-if="modoLectura === 'CAMARA'" class="kiosk-visor w-full max-w-2xl p-5 space-y-3" :class="claseEstadoVisor">
-                    <div class="flex items-center justify-between text-xs font-bold text-slate-200">
+                    <div class="flex items-center justify-between text-xs font-bold text-[#F5EFE4]">
                         <span class="inline-flex items-center gap-2">
-                            <AppIcon name="camera" size="w-4 h-4 text-sky-400" />
+                            <AppIcon name="camera" size="w-4 h-4 text-[#9FF1F0]" />
                             <span>Escáner por cámara web (enfoque el QR al centro)</span>
                         </span>
-                        <span v-if="iniciandoCamara" class="text-sky-300">Iniciando cámara...</span>
+                        <span v-if="iniciandoCamara" class="text-[#9FF1F0]">Iniciando cámara...</span>
                         <span v-else-if="camaraActiva" class="text-emerald-300">Cámara activa</span>
                     </div>
 
@@ -1156,7 +1156,7 @@ const desbloquear = () => {
                         </h1>
                         <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
                             <span>Dirección · {{ fechaLegible || fechaEscolar }}</span>
-                            <span v-if="horaActual" class="font-mono font-bold text-sky-700 dark:text-sky-400 tabular-nums">
+                            <span v-if="horaActual" class="font-mono font-bold text-[#006A6A] dark:text-[#9FF1F0] tabular-nums">
                                 {{ horaActual }}
                             </span>
                         </p>
@@ -1251,7 +1251,7 @@ const desbloquear = () => {
                 <div v-if="resumenHoy" class="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <button
                         type="button"
-                        class="premium-card-static p-4 sm:p-5 text-left transition-[border-color,transform] hover:border-sky-300 dark:hover:border-sky-500/40 active:scale-[0.99] cursor-pointer group"
+                        class="premium-card-static p-4 sm:p-5 text-left transition-[border-color,transform] hover:border-[#67B8B8] dark:hover:border-[#67B8B8]/40 active:scale-[0.99] cursor-pointer group"
                         @click="aplicarAtajoResumen('Alumno', 'pendientes')"
                     >
                         <div class="flex items-start justify-between gap-3">
@@ -1269,17 +1269,17 @@ const desbloquear = () => {
                                     </span>
                                 </div>
                             </div>
-                            <div class="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                            <div class="w-10 h-10 rounded-xl bg-[#E6F8F7] dark:bg-[#006A6A]/25 text-[#006A6A] dark:text-[#9FF1F0] flex items-center justify-center shrink-0">
                                 <AppIcon name="graduation" size="w-5 h-5" />
                             </div>
                         </div>
                         <div class="mt-3 h-1.5 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
                             <div
-                                class="h-full rounded-full bg-emerald-500 transition-[width] duration-300"
+                                class="h-full rounded-full bg-[#006A6A] dark:bg-[#67B8B8] transition-[width] duration-300"
                                 :style="{ width: `${porcentajeAlumnosHoy}%` }"
                             ></div>
                         </div>
-                        <p class="mt-2 text-xs font-semibold text-slate-500 dark:text-slate-400 group-hover:text-sky-700 dark:group-hover:text-sky-300 transition-colors">
+                        <p class="mt-2 text-xs font-semibold text-slate-500 dark:text-slate-400 group-hover:text-[#006A6A] dark:group-hover:text-[#9FF1F0] transition-colors">
                             <template v-if="resumenHoy.alumnos_pendientes > 0">
                                 {{ alumnosPendientesAnimado }} pendientes por pasar lista
                             </template>
@@ -1317,7 +1317,7 @@ const desbloquear = () => {
                         class="premium-card-static p-4 sm:p-5 text-left transition-[border-color,transform] active:scale-[0.99]"
                         :class="
                             eventosHoy.length > 0
-                                ? 'hover:border-sky-300 dark:hover:border-sky-500/40 cursor-pointer group'
+                                ? 'hover:border-[#67B8B8] dark:hover:border-[#67B8B8]/40 cursor-pointer group'
                                 : 'cursor-default'
                         "
                         :disabled="eventosHoy.length === 0"
@@ -1342,14 +1342,14 @@ const desbloquear = () => {
                                 class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
                                 :class="
                                     eventosHoy.length > 0
-                                        ? 'bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400'
-                                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                                        ? 'bg-[#E6F8F7] dark:bg-[#006A6A]/25 text-[#006A6A] dark:text-[#9FF1F0]'
+                                        : 'bg-[#F5EFE4] dark:bg-[#2B211B] text-[#59413D] dark:text-[#CBBAB2]'
                                 "
                             >
                                 <AppIcon name="calendar" size="w-5 h-5" />
                             </div>
                         </div>
-                        <p v-if="eventosHoy.length > 0" class="mt-3 text-xs font-semibold text-sky-700 dark:text-sky-300 tabular-nums">
+                        <p v-if="eventosHoy.length > 0" class="mt-3 text-xs font-semibold text-[#006A6A] dark:text-[#9FF1F0] tabular-nums">
                             {{ eventosHoy[0].asistentes_count }} / {{ eventosHoy[0].convocados_count }} convocados · {{ eventosHoy[0].fecha_legible }}
                             <span v-if="eventosHoy.length > 1" class="text-slate-500 dark:text-slate-400 font-normal">
                                 (+{{ eventosHoy.length - 1 }} más)
@@ -1439,7 +1439,7 @@ const desbloquear = () => {
                                     class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400"
                                     title="Puedes escanear una credencial QR con lector USB en cualquier momento sin cambiar de pestaña"
                                 >
-                                    <AppIcon name="barcode" size="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                                    <AppIcon name="barcode" size="w-3.5 h-3.5 text-[#006A6A] dark:text-[#9FF1F0]" />
                                     <span>Lector USB activo en segundo plano</span>
                                 </span>
                             </div>
@@ -1477,8 +1477,8 @@ const desbloquear = () => {
                                         class="min-h-[44px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors cursor-pointer"
                                         :class="
                                             mostrarOpcionesAvanzadas || tieneOpcionesActivas
-                                                ? 'bg-sky-50 dark:bg-sky-500/15 border-sky-300 dark:border-sky-500/40 text-sky-800 dark:text-sky-200'
-                                                : 'bg-white dark:bg-slate-800/80 border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/20'
+                                                ? 'bg-[#E6F8F7] dark:bg-[#006A6A]/25 border-[#67B8B8] dark:border-[#67B8B8]/40 text-[#004F50] dark:text-[#9FF1F0]'
+                                                : 'bg-white dark:bg-[#2B211B]/80 border-[#E0BFB9] dark:border-white/10 text-[#59413D] dark:text-[#DDD0C7] hover:border-[#B9928A] dark:hover:border-white/20'
                                         "
                                         :aria-expanded="mostrarOpcionesAvanzadas"
                                         @click="mostrarOpcionesAvanzadas = !mostrarOpcionesAvanzadas"
@@ -1491,9 +1491,9 @@ const desbloquear = () => {
                                 <p
                                     v-if="candidatoEnterRapido"
                                     id="kiosco-enter-hint"
-                                    class="text-[11px] font-medium text-sky-700 dark:text-sky-300 flex items-center gap-1.5"
+                                    class="text-[11px] font-medium text-[#006A6A] dark:text-[#9FF1F0] flex items-center gap-1.5"
                                 >
-                                    <kbd class="px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-500/20 font-mono text-[10px] font-bold">Enter</kbd>
+                                    <kbd class="px-1.5 py-0.5 rounded bg-[#9FF1F0]/60 dark:bg-[#006A6A]/35 font-mono text-[10px] font-bold">Enter</kbd>
                                     <span class="truncate">Marcar presente a {{ candidatoEnterRapido.nombre }}</span>
                                 </p>
 
@@ -1528,7 +1528,7 @@ const desbloquear = () => {
                                 <!-- Aviso compacto si hay opciones avanzadas activas estando colapsado -->
                                 <div
                                     v-if="!mostrarOpcionesAvanzadas && tieneOpcionesActivas"
-                                    class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-sky-50/80 dark:bg-sky-500/10 border border-sky-200/80 dark:border-sky-500/25 text-xs text-sky-900 dark:text-sky-200"
+                                    class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#E6F8F7] dark:bg-[#006A6A]/20 border border-[#8CDDDD] dark:border-[#67B8B8]/30 text-xs text-[#004F50] dark:text-[#9FF1F0]"
                                 >
                                     <div class="flex flex-wrap items-center gap-2 min-w-0">
                                         <span v-if="eventoForzadoNombre" class="font-bold truncate">
@@ -1540,7 +1540,7 @@ const desbloquear = () => {
                                     </div>
                                     <button
                                         type="button"
-                                        class="text-sky-700 dark:text-sky-300 font-bold underline text-[11px] cursor-pointer shrink-0"
+                                        class="text-[#006A6A] dark:text-[#9FF1F0] font-bold underline text-[11px] cursor-pointer shrink-0"
                                         @click="eventoId = ''; notaManual = ''"
                                     >
                                         Restablecer
@@ -1650,12 +1650,12 @@ const desbloquear = () => {
                                             class="w-11 h-11 rounded-xl overflow-hidden shrink-0 flex items-center justify-center ring-1 ring-black/10 dark:ring-white/10"
                                             :class="
                                                 sujeto.foto_url
-                                                    ? 'bg-slate-100 dark:bg-slate-800'
+                                                    ? 'bg-[#F5EFE4] dark:bg-[#2B211B]'
                                                     : sujeto.tipo_sujeto === 'Alumno'
-                                                      ? 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                                                      ? 'bg-[#E6F8F7] dark:bg-[#006A6A]/25 text-[#004F50] dark:text-[#9FF1F0]'
                                                       : sujeto.tipo_sujeto === 'Tutor'
-                                                        ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                                                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                                                        ? 'bg-[#FFEEDA] dark:bg-[#D99B26]/20 text-[#604100] dark:text-[#FFDEAE]'
+                                                        : 'bg-[#F5EFE4] dark:bg-[#2B211B] text-[#59413D] dark:text-[#DDD0C7]'
                                             "
                                         >
                                             <img
@@ -1675,18 +1675,18 @@ const desbloquear = () => {
                                                     {{ sujeto.nombre }}
                                                 </p>
                                             </div>
-                                            <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
-                                                <span class="font-mono font-bold text-sky-700 dark:text-sky-400">
+                                            <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[#59413D] dark:text-[#CBBAB2]">
+                                                <span class="font-mono font-bold text-[#006A6A] dark:text-[#9FF1F0]">
                                                     {{ sujeto.identificador_qr }}
                                                 </span>
-                                                <span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold text-[10px]">
+                                                <span class="px-1.5 py-0.5 rounded bg-[#F5EFE4] dark:bg-[#2B211B] text-[#59413D] dark:text-[#DDD0C7] font-semibold text-[10px]">
                                                     {{ sujeto.tipo_sujeto }}
                                                 </span>
                                                 <span class="truncate">{{ sujeto.grupo || sujeto.subtitulo }}</span>
                                             </div>
                                             <p
                                                 v-if="sujeto.convocado_hoy_evento && !sujeto.asistio_hoy"
-                                                class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[10px] font-bold"
+                                                class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#E6F8F7] dark:bg-[#006A6A]/25 text-[#004F50] dark:text-[#9FF1F0] text-[10px] font-bold"
                                             >
                                                 <AppIcon name="calendar" size="w-3 h-3" />
                                                 <span class="truncate">Convocado: {{ sujeto.convocado_hoy_evento }}</span>
@@ -1817,14 +1817,14 @@ const desbloquear = () => {
 
                                 <div class="flex items-center justify-between gap-2 text-xs text-slate-300 relative z-10">
                                     <span class="inline-flex items-center gap-2 font-bold uppercase tracking-wider text-[11px]">
-                                        <AppIcon name="barcode" size="w-4 h-4 text-sky-400" />
+                                        <AppIcon name="barcode" size="w-4 h-4 text-[#9FF1F0]" />
                                         <span>Captura USB automática</span>
                                     </span>
                                     <span
                                         class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border"
                                         :class="
                                             procesando
-                                                ? 'bg-sky-500/20 text-sky-200 border-sky-400/40'
+                                                ? 'bg-[#006A6A]/35 text-[#9FF1F0] border-[#67B8B8]/45'
                                                 : usbEnfocado
                                                   ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35'
                                                   : 'bg-white/10 text-slate-300 border-white/15'
@@ -1837,7 +1837,7 @@ const desbloquear = () => {
                                 <div class="my-6 flex-1 flex items-center justify-center relative z-10">
                                     <Transition name="kiosk-state" mode="out-in">
                                         <div v-if="!ultimoResultado" key="adm-idle" class="text-center space-y-4 max-w-md mx-auto">
-                                            <div class="w-20 h-20 rounded-3xl bg-sky-500/15 border border-sky-400/30 text-sky-300 flex items-center justify-center mx-auto">
+                                            <div class="w-20 h-20 rounded-3xl bg-[#006A6A]/25 border border-[#67B8B8]/40 text-[#9FF1F0] flex items-center justify-center mx-auto">
                                                 <AppIcon name="qr" size="w-10 h-10" />
                                             </div>
                                             <div>
@@ -1865,7 +1865,7 @@ const desbloquear = () => {
                                                             :alt="ultimoResultado.persona || 'Titular'"
                                                             class="w-full h-full object-cover"
                                                         />
-                                                        <span v-else class="font-display font-black text-2xl text-sky-300">
+                                                        <span v-else class="font-display font-black text-2xl text-[#9FF1F0]">
                                                             {{ ultimoResultado.persona?.charAt(0)?.toUpperCase() || '!' }}
                                                         </span>
                                                     </div>
@@ -1927,7 +1927,7 @@ const desbloquear = () => {
                                                         <span v-if="ultimoResultado.rol" class="px-2 py-0.5 rounded bg-white/10">
                                                             {{ ultimoResultado.rol }}
                                                         </span>
-                                                        <span v-if="ultimoResultado.identificador" class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-200">
+                                                        <span v-if="ultimoResultado.identificador" class="px-2 py-0.5 rounded bg-[#006A6A]/35 text-[#9FF1F0]">
                                                             ID: {{ ultimoResultado.identificador }}
                                                         </span>
                                                         <span v-if="ultimoResultado.hora" class="tabular-nums text-emerald-300 font-bold">
@@ -1964,7 +1964,7 @@ const desbloquear = () => {
                                     <button
                                         v-if="ultimoResultado"
                                         type="button"
-                                        class="text-sky-300 hover:text-white font-bold underline cursor-pointer"
+                                        class="text-[#9FF1F0] hover:text-white font-bold underline cursor-pointer"
                                         @click.stop="limpiarResultadoVisor"
                                     >
                                         Listo para siguiente
@@ -1974,12 +1974,12 @@ const desbloquear = () => {
 
                             <!-- Cámara Web para Dirección -->
                             <div v-if="modoLectura === 'CAMARA'" class="kiosk-visor p-5 space-y-3" :class="claseEstadoVisor">
-                                <div class="flex items-center justify-between text-xs font-bold text-slate-200">
+                                <div class="flex items-center justify-between text-xs font-bold text-[#F5EFE4]">
                                     <span class="inline-flex items-center gap-2">
-                                        <AppIcon name="camera" size="w-4 h-4 text-sky-400" />
+                                        <AppIcon name="camera" size="w-4 h-4 text-[#9FF1F0]" />
                                         <span>Escáner por cámara web (enfoque el QR al centro)</span>
                                     </span>
-                                    <span v-if="iniciandoCamara" class="text-sky-300">Iniciando cámara...</span>
+                                    <span v-if="iniciandoCamara" class="text-[#9FF1F0]">Iniciando cámara...</span>
                                     <span v-else-if="camaraActiva" class="text-emerald-300">Cámara activa</span>
                                 </div>
 
@@ -2027,7 +2027,7 @@ const desbloquear = () => {
                                 </div>
                                 <Link
                                     href="/historial"
-                                    class="text-xs font-bold text-sky-700 dark:text-sky-400 hover:underline inline-flex items-center gap-1 shrink-0"
+                                    class="text-xs font-bold text-[#006A6A] dark:text-[#9FF1F0] hover:underline inline-flex items-center gap-1 shrink-0"
                                 >
                                     <span>Historial</span>
                                     <AppIcon name="arrow-right" size="w-3.5 h-3.5" />
@@ -2079,7 +2079,7 @@ const desbloquear = () => {
                                             :alt="reg.persona"
                                             class="w-full h-full object-cover"
                                         />
-                                        <span v-else class="font-display font-black text-xs text-sky-600 dark:text-sky-400">
+                                        <span v-else class="font-display font-black text-xs text-[#006A6A] dark:text-[#9FF1F0]">
                                             {{ reg.persona?.charAt(0)?.toUpperCase() || 'A' }}
                                         </span>
                                     </div>
@@ -2094,8 +2094,8 @@ const desbloquear = () => {
                                                 class="px-1.5 py-0.5 rounded text-[10px] font-bold"
                                                 :class="
                                                     reg.modo === 'MANUAL'
-                                                        ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                                                        : 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                                                        ? 'bg-[#F5EFE4] dark:bg-[#2B211B] text-[#59413D] dark:text-[#DDD0C7]'
+                                                        : 'bg-[#E6F8F7] dark:bg-[#006A6A]/25 text-[#004F50] dark:text-[#9FF1F0]'
                                                 "
                                             >
                                                 {{ reg.modo }}

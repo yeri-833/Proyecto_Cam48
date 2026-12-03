@@ -60,7 +60,9 @@ class AuthenticatedSessionController extends Controller
             'permitido'
         );
 
-        return redirect()->to(EnsureAuthorizedProfile::rutaInicioPara($user));
+        return redirect()
+            ->to(EnsureAuthorizedProfile::rutaInicioPara($user))
+            ->with('success', 'Sesión iniciada como '.$user->name.'.');
     }
 
     public function destroy(Request $request): RedirectResponse
@@ -83,6 +85,8 @@ class AuthenticatedSessionController extends Controller
         $request->session()->regenerateToken();
         Inertia::clearHistory();
 
-        return redirect()->route('login');
+        return redirect()
+            ->route('login')
+            ->with('success', 'Sesión cerrada correctamente.');
     }
 }

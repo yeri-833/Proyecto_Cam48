@@ -1,22 +1,72 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
+import AlertCenter from '@/Components/AlertCenter.vue';
 import AppIcon from '@/Components/AppIcon.vue';
 import ApplicationLogo from '@/Components/ApplicationLogo.vue';
+import { useAlertas } from '@/composables/useAlertas';
+import { animateIconPop } from '@/utils/motionEngine';
 
 const page = usePage();
+const { exito: alertaExito, error: alertaError, info: alertaInfo, limpiarAlertas } = useAlertas();
 const usuario = computed(() => page.props.auth?.user ?? null);
 const kioscoBloqueado = computed(() => Boolean(page.props.kioscoBloqueado));
-const flashSuccess = computed(() => page.props.flash?.success ?? null);
-const flashError = computed(() => page.props.flash?.error ?? null);
 const rutaActual = computed(() => page.url.split('?')[0]);
 
 const menuOpen = ref(false);
 const isDark = ref(false);
 const isNavigating = ref(false);
+const themeIconRef = ref(null);
 
 let removeStart = null;
 let removeFinish = null;
+let ultimoFlashKey = '';
+
+watch(
+    () => page.props.flash,
+    (flash) => {
+        if (!flash) {
+            return;
+        }
+        const clave = JSON.stringify([flash.success ?? null, flash.error ?? null, flash.status ?? null]);
+        if (clave === ultimoFlashKey && clave === '[null,null,null]') {
+            return;
+        }
+        ultimoFlashKey = clave;
+
+        if (flash.success) {
+            const tituloExito = String(flash.success).startsWith('Sesión iniciada')
+                ? 'Bienvenido'
+                : 'Operación completada';
+            alertaExito(flash.success, tituloExito);
+        }
+        if (flash.error) {
+            alertaError(flash.error, 'No se pudo completar');
+        }
+        if (flash.status) {
+            alertaInfo(flash.status, 'Estado del sistema');
+        }
+    },
+    { immediate: true, deep: true }
+);
+
+watch(
+    () => page.props.errors,
+    (errores) => {
+        if (!errores || typeof errores !== 'object') {
+            return;
+        }
+        const mensajes = Object.values(errores).filter((v) => typeof v === 'string' && v.trim().length > 0);
+        if (mensajes.length > 0) {
+            const resumen =
+                mensajes.length === 1
+                    ? mensajes[0]
+                    : `${mensajes[0]} (+${mensajes.length - 1} observación${mensajes.length - 1 === 1 ? '' : 'es'})`;
+            alertaError(resumen, 'Revisa los datos del formulario');
+        }
+    },
+    { deep: true }
+);
 
 onMounted(() => {
     const saved = localStorage.getItem('theme');
@@ -46,10 +96,14 @@ const toggleTheme = () => {
     isDark.value = !isDark.value;
     document.documentElement.classList.toggle('dark', isDark.value);
     localStorage.setItem('theme', isDark.value ? 'dark' : 'light');
+    nextTick(() => {
+        animateIconPop(themeIconRef.value, { rotateDeg: isDark.value ? -28 : 28 });
+    });
 };
 
 const cerrarSesion = () => {
     menuOpen.value = false;
+    limpiarAlertas();
     router.post('/logout');
 };
 
@@ -114,7 +168,7 @@ const navOperacion = computed(() => {
 
 <template>
     <div
-        class="bg-slate-50 dark:bg-[#0b0f19] text-slate-800 dark:text-slate-100 font-sans flex min-h-screen transition-colors duration-300 relative"
+        class="bg-[#FFF8F5] dark:bg-[#15100D] text-[#231A14] dark:text-[#F5EFE4] font-sans flex min-h-screen transition-colors duration-300 relative"
         @keydown.escape="menuOpen = false"
     >
         <!-- Enlace de accesibilidad para teclado -->
@@ -125,16 +179,16 @@ const navOperacion = computed(() => {
             Saltar al contenido principal
         </a>
 
-        <!-- Fondo ambiental sutil (v1.4.8) -->
+        <!-- Fondo ambiental cálido sutil (Códice Tonalpouhqui) -->
         <div class="fixed inset-0 pointer-events-none overflow-hidden z-0" aria-hidden="true">
-            <div class="absolute -top-32 -left-32 w-[45vw] h-[45vw] rounded-full bg-sky-400/[0.07] dark:bg-sky-500/[0.04] blur-[120px]"></div>
-            <div class="absolute top-[25%] -right-20 w-[40vw] h-[40vw] rounded-full bg-purple-500/[0.05] dark:bg-purple-600/[0.03] blur-[140px]"></div>
+            <div class="absolute -top-32 -left-32 w-[45vw] h-[45vw] rounded-full bg-[#1F7A7A]/[0.06] dark:bg-[#1F7A7A]/[0.05] blur-[120px]"></div>
+            <div class="absolute top-[25%] -right-20 w-[40vw] h-[40vw] rounded-full bg-[#B83B2A]/[0.05] dark:bg-[#D99B26]/[0.04] blur-[140px]"></div>
         </div>
 
         <!-- Scrim móvil -->
         <div
             v-show="menuOpen"
-            class="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-40 md:hidden"
+            class="fixed inset-0 bg-[#15100D]/65 backdrop-blur-sm z-40 md:hidden"
             aria-hidden="true"
             @click="menuOpen = false"
         ></div>
@@ -194,13 +248,13 @@ const navOperacion = computed(() => {
             </nav>
 
             <div v-if="usuario" class="p-3 border-t border-white/[0.08] space-y-2">
-                <div class="flex items-center gap-3 p-2 rounded-xl bg-white/[0.04]">
-                    <div class="w-9 h-9 rounded-full bg-gradient-to-tr from-sky-500 to-blue-600 flex items-center justify-center font-display font-black text-xs text-white shadow-sm shrink-0 border border-white/20">
+                <div class="flex items-center gap-3 p-2 rounded-xl bg-white/[0.05]">
+                    <div class="w-9 h-9 rounded-full bg-gradient-to-tr from-[#006A6A] to-[#D99B26] flex items-center justify-center font-display font-black text-xs text-white shadow-sm shrink-0 border border-white/20">
                         {{ usuario.name?.charAt(0)?.toUpperCase() || 'U' }}
                     </div>
                     <div class="min-w-0 flex-1">
-                        <p class="text-xs font-bold text-slate-100 truncate">{{ usuario.name }}</p>
-                        <p class="text-[11px] text-slate-400 truncate">{{ usuario.role }}</p>
+                        <p class="text-xs font-bold text-[#FFF8F5] truncate">{{ usuario.name }}</p>
+                        <p class="text-[11px] text-[#CBBAB2] truncate">{{ usuario.role }}</p>
                     </div>
                 </div>
                 <button
@@ -218,6 +272,14 @@ const navOperacion = computed(() => {
                 >
                     Modo kiosco bloqueado
                 </div>
+                <Link
+                    v-if="!kioscoBloqueado"
+                    href="/privacidad"
+                    class="w-full min-h-[36px] flex items-center justify-center gap-1.5 text-[11px] font-medium text-[#CBBAB2] hover:text-[#9FF1F0] transition-colors rounded-lg"
+                >
+                    <AppIcon name="shield" size="w-3.5 h-3.5" />
+                    <span>Políticas de Privacidad</span>
+                </Link>
             </div>
         </aside>
 
@@ -278,12 +340,12 @@ const navOperacion = computed(() => {
 
             <div v-if="usuario" class="p-3 border-t border-white/[0.08] space-y-2">
                 <div class="flex items-center gap-3 p-2">
-                    <div class="w-9 h-9 rounded-full bg-gradient-to-tr from-sky-500 to-blue-600 flex items-center justify-center font-display font-black text-xs text-white shrink-0">
+                    <div class="w-9 h-9 rounded-full bg-gradient-to-tr from-[#006A6A] to-[#D99B26] flex items-center justify-center font-display font-black text-xs text-white shrink-0">
                         {{ usuario.name?.charAt(0)?.toUpperCase() || 'U' }}
                     </div>
                     <div class="min-w-0 flex-1">
-                        <p class="text-xs font-bold text-slate-100 truncate">{{ usuario.name }}</p>
-                        <p class="text-[11px] text-slate-400 truncate">{{ usuario.role }}</p>
+                        <p class="text-xs font-bold text-[#FFF8F5] truncate">{{ usuario.name }}</p>
+                        <p class="text-[11px] text-[#CBBAB2] truncate">{{ usuario.role }}</p>
                     </div>
                 </div>
                 <button
@@ -295,12 +357,21 @@ const navOperacion = computed(() => {
                     <AppIcon name="power" size="w-4 h-4" />
                     <span>Cerrar Sesión</span>
                 </button>
+                <Link
+                    v-if="!kioscoBloqueado"
+                    href="/privacidad"
+                    class="w-full min-h-[40px] flex items-center justify-center gap-1.5 text-[11px] font-medium text-[#CBBAB2] hover:text-[#9FF1F0] transition-colors rounded-lg"
+                    @click="menuOpen = false"
+                >
+                    <AppIcon name="shield" size="w-3.5 h-3.5" />
+                    <span>Políticas de Privacidad</span>
+                </Link>
             </div>
         </aside>
 
         <!-- Contenido principal -->
         <div class="flex-1 min-w-0 relative z-10 flex flex-col">
-            <header class="bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl border-b border-slate-200/70 dark:border-white/[0.08] py-3 px-4 sm:px-6 md:px-8 flex justify-between items-center sticky top-0 z-30">
+            <header class="bg-[#FFFDFB]/90 dark:bg-[#1C1511]/90 backdrop-blur-2xl border-b border-[#E0BFB9]/70 dark:border-white/[0.09] py-3 px-4 sm:px-6 md:px-8 flex justify-between items-center sticky top-0 z-30">
                 <div class="flex items-center gap-3 min-w-0">
                     <button
                         type="button"
@@ -318,10 +389,10 @@ const navOperacion = computed(() => {
                     </div>
 
                     <div class="hidden md:flex flex-col items-start justify-center min-w-0">
-                        <p class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.2em] leading-none mb-1">
+                        <p class="text-[10px] font-bold text-[#745B56] dark:text-[#CBBAB2] uppercase tracking-[0.2em] leading-none mb-1">
                             Centro de Atención Múltiple #48
                         </p>
-                        <p v-if="usuario" class="text-base font-black text-slate-800 dark:text-white leading-none font-display truncate">
+                        <p v-if="usuario" class="text-base font-black text-[#231A14] dark:text-[#FFF8F5] leading-none font-display truncate">
                             {{ usuario.name }}
                         </p>
                     </div>
@@ -335,18 +406,20 @@ const navOperacion = computed(() => {
                         :aria-label="isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
                         @click="toggleTheme"
                     >
-                        <AppIcon v-if="!isDark" name="moon" size="w-4 h-4" />
-                        <AppIcon v-else name="sun" size="w-4 h-4 text-amber-400" />
+                        <span ref="themeIconRef" class="inline-flex items-center justify-center">
+                            <AppIcon v-if="!isDark" name="moon" size="w-4 h-4" />
+                            <AppIcon v-else name="sun" size="w-4 h-4 text-[#DEA02B]" />
+                        </span>
                     </button>
 
                     <div
                         v-if="usuario"
-                        class="hidden sm:flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200/70 dark:border-white/10"
+                        class="hidden sm:flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-[#F5EFE4] dark:bg-[#2B211B] border border-[#E0BFB9]/80 dark:border-white/10"
                     >
-                        <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-sky-500 to-blue-600 text-white flex items-center justify-center font-display font-black text-xs">
+                        <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-[#006A6A] to-[#D99B26] text-white flex items-center justify-center font-display font-black text-xs">
                             {{ usuario.name?.charAt(0)?.toUpperCase() || 'U' }}
                         </div>
-                        <span class="text-xs font-bold text-slate-700 dark:text-slate-200">
+                        <span class="text-xs font-bold text-[#231A14] dark:text-[#F5EFE4]">
                             {{ usuario.role }}
                         </span>
                     </div>
@@ -356,33 +429,18 @@ const navOperacion = computed(() => {
             </header>
 
             <main id="contenido-principal" tabindex="-1" class="flex-1 relative outline-none">
-                <div
-                    v-if="isNavigating"
-                    role="status"
-                    aria-live="polite"
-                    class="fixed top-16 right-6 z-40 px-4 py-2 rounded-xl bg-white/95 dark:bg-slate-800/95 border border-slate-200 dark:border-white/10 shadow-lg text-xs font-bold text-primary"
-                >
-                    Cargando...
-                </div>
+                <AlertCenter />
 
-                <div v-if="flashSuccess || flashError" class="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 pt-6">
+                <Transition name="toast-slide">
                     <div
-                        v-if="flashSuccess"
+                        v-if="isNavigating"
                         role="status"
-                        class="badge-emerald p-4 rounded-2xl border text-sm font-semibold flex items-center gap-3 w-full justify-start normal-case tracking-normal"
+                        aria-live="polite"
+                        class="fixed top-16 right-6 z-40 px-4 py-2 rounded-xl bg-white/95 dark:bg-slate-800/95 border border-slate-200 dark:border-white/10 shadow-lg text-xs font-bold text-primary"
                     >
-                        <AppIcon name="check-circle" size="w-4 h-4 shrink-0" />
-                        <span>{{ flashSuccess }}</span>
+                        Cargando...
                     </div>
-                    <div
-                        v-if="flashError"
-                        role="alert"
-                        class="badge-red p-4 rounded-2xl border text-sm font-semibold flex items-center gap-3 w-full justify-start normal-case tracking-normal"
-                    >
-                        <AppIcon name="shield" size="w-4 h-4 shrink-0" />
-                        <span>{{ flashError }}</span>
-                    </div>
-                </div>
+                </Transition>
 
                 <slot />
             </main>

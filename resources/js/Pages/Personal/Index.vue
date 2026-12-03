@@ -161,7 +161,7 @@ const guardar = () => {
                                         </div>
                                     </td>
                                     <td>
-                                        <span class="font-mono font-bold text-sky-700 dark:text-sky-400 text-xs bg-sky-50 dark:bg-sky-500/10 px-2.5 py-1 rounded-md">
+                                        <span class="font-mono font-bold text-[#004F50] dark:text-[#9FF1F0] text-xs bg-[#E6F8F7] dark:bg-[#006A6A]/25 px-2.5 py-1 rounded-md">
                                             {{ item.identificador_institucional }}
                                         </span>
                                     </td>
@@ -197,7 +197,7 @@ const guardar = () => {
                                     {{ item.nombre_completo?.charAt(0)?.toUpperCase() || 'P' }}
                                 </div>
                                 <div class="min-w-0">
-                                    <span class="font-mono font-bold text-sky-700 dark:text-sky-400 text-xs">{{ item.identificador_institucional }}</span>
+                                    <span class="font-mono font-bold text-[#006A6A] dark:text-[#9FF1F0] text-xs">{{ item.identificador_institucional }}</span>
                                     <p class="font-bold text-slate-800 dark:text-slate-100 text-sm uppercase mt-0.5 truncate">{{ item.nombre_completo }}</p>
                                     <p class="text-xs text-slate-500 mt-0.5">{{ item.funcion || 'Personal CAM #48' }}</p>
                                 </div>

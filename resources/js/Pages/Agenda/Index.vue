@@ -301,7 +301,7 @@ const cerrarModales = () => {
 
                             <div class="flex flex-wrap gap-3 text-xs text-slate-600 dark:text-slate-300">
                                 <span class="inline-flex items-center gap-1.5 tabular-nums">
-                                    <AppIcon name="clock" size="w-3.5 h-3.5 text-sky-500" />
+                                    <AppIcon name="clock" size="w-3.5 h-3.5 text-[#006A6A] dark:text-[#9FF1F0]" />
                                     {{ ev.fecha_legible }}
                                 </span>
                                 <span v-if="ev.ubicacion" class="inline-flex items-center gap-1.5">
@@ -495,12 +495,12 @@ const cerrarModales = () => {
                                 :key="t.id"
                                 class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200 cursor-pointer"
                             >
-                                <input v-model="formConvocar.tutores_ids" type="checkbox" :value="t.id" class="rounded border-slate-300 text-sky-600" />
+                                <input v-model="formConvocar.tutores_ids" type="checkbox" :value="t.id" class="rounded border-[#E0BFB9] text-[#006A6A] accent-[#006A6A]" />
                                 <span>{{ t.nombre_completo }}</span>
                             </label>
                         </div>
 
-                        <p class="rounded-2xl bg-sky-50/90 dark:bg-sky-500/10 border border-sky-200/80 dark:border-sky-400/20 px-3.5 py-2.5 text-xs text-sky-900 dark:text-sky-200">
+                        <p class="rounded-2xl bg-[#E6F8F7] dark:bg-[#006A6A]/20 border border-[#8CDDDD] dark:border-[#67B8B8]/30 px-3.5 py-2.5 text-xs text-[#004F50] dark:text-[#9FF1F0]">
                             Los tutores convocados usarán su credencial QR habitual: al escanearla en el kiosco el día de la junta, la asistencia se vinculará automáticamente a este evento sin selección manual.
                         </p>
 

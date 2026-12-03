@@ -159,14 +159,14 @@ const urlExportarCsv = () => {
                     <button
                         type="button"
                         class="premium-card-static p-4 text-left transition-[border-color,transform] active:scale-[0.99] cursor-pointer"
-                        :class="rol === 'Todos' ? 'ring-2 ring-sky-500/40 border-sky-400 dark:border-sky-500/60' : 'hover:border-sky-300 dark:hover:border-sky-500/40'"
+                        :class="rol === 'Todos' ? 'ring-2 ring-[#006A6A]/40 border-[#1F7A7A] dark:border-[#67B8B8]/60' : 'hover:border-[#67B8B8] dark:hover:border-[#67B8B8]/40'"
                         @click="rol = 'Todos'"
                     >
-                        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total del día</p>
-                        <p class="font-display font-black text-2xl sm:text-3xl text-sky-600 dark:text-sky-400 tabular-nums mt-1">
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-[#59413D] dark:text-[#CBBAB2]">Total del día</p>
+                        <p class="font-display font-black text-2xl sm:text-3xl text-[#006A6A] dark:text-[#9FF1F0] tabular-nums mt-1">
                             {{ totalAnimado }}
                         </p>
-                        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Ver todos los perfiles</p>
+                        <p class="text-[11px] text-[#59413D] dark:text-[#CBBAB2] mt-1">Ver todos los perfiles</p>
                     </button>
 
                     <button
@@ -323,10 +323,10 @@ const urlExportarCsv = () => {
                                             {{ reg.rol }}
                                         </span>
                                     </td>
-                                    <td class="font-mono text-xs text-sky-700 dark:text-sky-400 font-bold">
+                                    <td class="font-mono text-xs text-[#006A6A] dark:text-[#9FF1F0] font-bold">
                                         {{ reg.identificador }}
                                     </td>
-                                    <td class="font-bold text-xs uppercase text-slate-800 dark:text-slate-100">
+                                    <td class="font-bold text-xs uppercase text-[#231A14] dark:text-[#FFF8F5]">
                                         {{ reg.nombre_completo }}
                                     </td>
                                     <td>
@@ -334,8 +334,8 @@ const urlExportarCsv = () => {
                                             class="px-2 py-0.5 rounded-md text-[10px] font-bold"
                                             :class="
                                                 reg.modo_registro === 'MANUAL'
-                                                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                                                    : 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                                                    ? 'bg-[#F5EFE4] dark:bg-[#2B211B] text-[#59413D] dark:text-[#DDD0C7]'
+                                                    : 'bg-[#E6F8F7] dark:bg-[#006A6A]/25 text-[#004F50] dark:text-[#9FF1F0]'
                                             "
                                         >
                                             {{ reg.modo_registro }}
@@ -391,7 +391,7 @@ const urlExportarCsv = () => {
                             </div>
                             <p class="font-bold text-sm uppercase text-slate-900 dark:text-white">{{ reg.nombre_completo }}</p>
                             <p class="text-xs text-slate-500 dark:text-slate-400">
-                                ID: <span class="font-mono font-bold text-sky-700 dark:text-sky-400">{{ reg.identificador }}</span>
+                                ID: <span class="font-mono font-bold text-[#006A6A] dark:text-[#9FF1F0]">{{ reg.identificador }}</span>
                                 <template v-if="reg.evento"> · Junta: <strong class="text-emerald-700 dark:text-emerald-300">{{ reg.evento }}</strong></template>
                                 <template v-else-if="reg.alumno_relacionado"> · {{ reg.alumno_relacionado }}</template>
                             </p>

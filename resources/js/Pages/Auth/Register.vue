@@ -130,8 +130,8 @@ const claseRol = (rol) => {
                                         class="w-full p-3 rounded-2xl border text-left transition-colors cursor-pointer"
                                         :class="
                                             form.tipo_usuario === rol
-                                                ? 'bg-sky-50/90 dark:bg-sky-500/15 border-sky-400 dark:border-sky-500/50'
-                                                : 'bg-white dark:bg-slate-900/50 border-slate-200 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/20'
+                                                ? 'bg-[#E6F8F7] dark:bg-[#006A6A]/25 border-[#006A6A] dark:border-[#67B8B8]/60'
+                                                : 'bg-white dark:bg-[#211A16] border-[#E0BFB9] dark:border-white/10 hover:border-[#B9928A] dark:hover:border-white/25'
                                         "
                                         @click="form.tipo_usuario = rol"
                                     >
@@ -234,7 +234,7 @@ const claseRol = (rol) => {
                                 class="p-4 sm:px-5 flex flex-wrap items-center justify-between gap-3"
                             >
                                 <div class="flex items-center gap-3 min-w-0">
-                                    <div class="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 ring-1 ring-black/10 dark:ring-white/10 flex items-center justify-center font-display font-black text-xs shrink-0">
+                                    <div class="w-10 h-10 rounded-xl bg-[#E6F8F7] dark:bg-[#006A6A]/25 text-[#004F50] dark:text-[#9FF1F0] ring-1 ring-[#E0BFB9]/70 dark:ring-white/10 flex items-center justify-center font-display font-black text-xs shrink-0">
                                         {{ cuenta.name?.charAt(0)?.toUpperCase() || 'U' }}
                                     </div>
                                     <div class="min-w-0">

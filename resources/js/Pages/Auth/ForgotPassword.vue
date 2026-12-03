@@ -1,30 +1,71 @@
 <script setup>
 import { Head, Link, useForm } from '@inertiajs/vue3';
+import { onMounted, onUnmounted, ref, watch } from 'vue';
+import AlertCenter from '@/Components/AlertCenter.vue';
 import AppIcon from '@/Components/AppIcon.vue';
 import ApplicationLogo from '@/Components/ApplicationLogo.vue';
+import { useAlertas } from '@/composables/useAlertas';
+import { animateInlineBanner, animateShakeError, animateStaggerReveal } from '@/utils/motionEngine';
 
-defineProps({
+const props = defineProps({
     status: {
         type: String,
         default: null,
     },
 });
 
+const { exito: alertaExito, error: alertaError } = useAlertas();
+
 const form = useForm({
     email: '',
 });
 
+const mainRef = ref(null);
+const cardRef = ref(null);
+let limpiarAnim = null;
+
+onMounted(() => {
+    const nodos = mainRef.value?.querySelectorAll('[data-auth-reveal]') ?? [];
+    limpiarAnim = animateStaggerReveal(nodos, { distance: 14, duration: 400, stagger: 55 });
+
+    if (props.status) {
+        alertaExito(props.status, 'Enlace enviado');
+    }
+});
+
+onUnmounted(() => {
+    limpiarAnim?.();
+});
+
+watch(
+    () => props.status,
+    (nuevo) => {
+        if (nuevo) {
+            alertaExito(nuevo, 'Enlace enviado');
+        }
+    }
+);
+
+const alEntrarBanner = (el, done) => animateInlineBanner(el, done);
+
 const enviar = () => {
-    form.post('/forgot-password');
+    form.post('/forgot-password', {
+        onError: (errores) => {
+            animateShakeError(cardRef.value);
+            alertaError(errores.email || 'Verifica el correo ingresado.', 'No se pudo enviar el enlace');
+        },
+    });
 };
 </script>
 
 <template>
-    <div class="min-h-screen bg-slate-50 dark:bg-[#0b0f19] flex items-center justify-center p-6">
+    <div class="min-h-screen bg-[#FFF8F5] dark:bg-[#15100D] text-[#231A14] dark:text-[#F5EFE4] flex items-center justify-center p-6">
         <Head title="Recuperar contraseña" />
 
-        <main class="w-full max-w-md">
-            <div class="mb-6 flex flex-col items-center text-center">
+        <AlertCenter position="bottom-right" />
+
+        <main ref="mainRef" class="w-full max-w-md">
+            <div data-auth-reveal class="mb-6 flex flex-col items-center text-center">
                 <ApplicationLogo variant="completo" size="h-28" alt="CAM #48 Tonalpouhqui" class="mb-3" />
                 <h1 class="font-display font-black text-2xl text-slate-900 dark:text-white">
                     Recuperar contraseña
@@ -34,15 +75,17 @@ const enviar = () => {
                 </p>
             </div>
 
-            <div class="premium-card-static p-6 space-y-5">
-                <div
-                    v-if="status"
-                    role="status"
-                    class="badge-emerald p-3.5 rounded-2xl border text-xs font-semibold flex items-center gap-2.5 w-full justify-start normal-case tracking-normal"
-                >
-                    <AppIcon name="check-circle" size="w-4 h-4 shrink-0" />
-                    <span>{{ status }}</span>
-                </div>
+            <div ref="cardRef" data-auth-reveal class="premium-card-static p-6 space-y-5">
+                <Transition :css="false" @enter="alEntrarBanner">
+                    <div
+                        v-if="status"
+                        role="status"
+                        class="badge-emerald p-3.5 rounded-2xl border text-xs font-semibold flex items-center gap-2.5 w-full justify-start normal-case tracking-normal"
+                    >
+                        <AppIcon name="check-circle" size="w-4 h-4 shrink-0" />
+                        <span>{{ status }}</span>
+                    </div>
+                </Transition>
 
                 <form class="space-y-4" @submit.prevent="enviar">
                     <div>
@@ -63,9 +106,11 @@ const enviar = () => {
                                 :aria-invalid="Boolean(form.errors.email)"
                             />
                         </div>
-                        <p v-if="form.errors.email" role="alert" class="field-error">
-                            {{ form.errors.email }}
-                        </p>
+                        <Transition :css="false" @enter="alEntrarBanner">
+                            <p v-if="form.errors.email" role="alert" class="field-error">
+                                {{ form.errors.email }}
+                            </p>
+                        </Transition>
                     </div>
 
                     <button type="submit" :disabled="form.processing" class="btn-premium w-full">
@@ -73,9 +118,13 @@ const enviar = () => {
                     </button>
                 </form>
 
-                <div class="pt-2 border-t border-slate-200/70 dark:border-slate-800 text-center">
+                <div class="pt-2 border-t border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-center">
                     <Link href="/login" class="inline-flex items-center min-h-[44px] text-xs font-semibold text-primary hover:underline">
                         ← Volver al inicio de sesión
+                    </Link>
+                    <Link href="/privacidad" class="inline-flex items-center gap-1 min-h-[44px] text-xs font-semibold text-[#59413D] dark:text-[#CBBAB2] hover:text-[#962315] dark:hover:text-[#FFDAD4] hover:underline">
+                        <AppIcon name="shield" size="w-3.5 h-3.5" />
+                        <span>Políticas de Privacidad</span>
                     </Link>
                 </div>
             </div>

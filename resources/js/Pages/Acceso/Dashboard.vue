@@ -408,9 +408,9 @@ const formatearFechaEvento = (valor) => {
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
-                        <div class="bg-white/85 dark:bg-slate-800/85 px-3.5 py-2 rounded-2xl border border-slate-200/70 dark:border-white/10 flex items-center gap-2.5">
-                            <AppIcon name="clock" size="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                            <span class="text-xs sm:text-sm font-black text-slate-800 dark:text-slate-100 font-mono tracking-tight tabular-nums">
+                        <div class="bg-white/90 dark:bg-[#2B211B]/85 px-3.5 py-2 rounded-2xl border border-[#E0BFB9]/80 dark:border-white/10 flex items-center gap-2.5">
+                            <AppIcon name="clock" size="w-4 h-4 text-[#006A6A] dark:text-[#9FF1F0]" />
+                            <span class="text-xs sm:text-sm font-black text-[#231A14] dark:text-[#FFF8F5] font-mono tracking-tight tabular-nums">
                                 {{ horaActual }}
                             </span>
                         </div>
@@ -432,21 +432,21 @@ const formatearFechaEvento = (valor) => {
                         type="button"
                         :aria-pressed="asistenciaFiltro === 'todos' && estadoFiltro === 'activos'"
                         class="kpi-card group text-left w-full cursor-pointer transition-[border-color,transform] active:scale-[0.99]"
-                        :class="asistenciaFiltro === 'todos' && estadoFiltro === 'activos' ? 'ring-2 ring-sky-500/35 border-sky-400 dark:border-sky-500/60' : ''"
+                        :class="asistenciaFiltro === 'todos' && estadoFiltro === 'activos' ? 'ring-2 ring-[#006A6A]/35 border-[#1F7A7A] dark:border-[#67B8B8]/60' : ''"
                         @click="estadoFiltro = 'activos'; asistenciaFiltro = 'todos'; navegarFiltros()"
                     >
                         <div class="flex-1 min-w-0 pr-3">
-                            <p class="text-xs font-semibold text-slate-600 dark:text-slate-300 tracking-wide uppercase">
+                            <p class="text-xs font-semibold text-[#59413D] dark:text-[#CBBAB2] tracking-wide uppercase">
                                 Alumnos Activos
                             </p>
-                            <span class="kpi-number block text-sky-600 dark:text-sky-400 tabular-nums">
+                            <span class="kpi-number block text-[#006A6A] dark:text-[#9FF1F0] tabular-nums">
                                 {{ totalAlumnosAnimado }}
                             </span>
-                            <p class="text-xs font-semibold text-sky-700 dark:text-sky-300 mt-1.5">
+                            <p class="text-xs font-semibold text-[#004F50] dark:text-[#9FF1F0] mt-1.5">
                                 Matrícula escolar
                             </p>
                         </div>
-                        <div class="kpi-icon bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-100 dark:border-sky-500/25">
+                        <div class="kpi-icon bg-[#E6F8F7] dark:bg-[#006A6A]/25 text-[#006A6A] dark:text-[#9FF1F0] border border-[#9FF1F0] dark:border-[#67B8B8]/30">
                             <AppIcon name="graduation" size="w-6 h-6" />
                         </div>
                     </button>
@@ -518,7 +518,7 @@ const formatearFechaEvento = (valor) => {
                     <Link
                         v-if="proximoEvento"
                         href="/eventos"
-                        class="inline-flex flex-wrap items-center gap-2 text-slate-700 dark:text-slate-200 hover:text-sky-700 dark:hover:text-sky-300 transition-colors min-w-0"
+                        class="inline-flex flex-wrap items-center gap-2 text-[#231A14] dark:text-[#F5EFE4] hover:text-[#006A6A] dark:hover:text-[#9FF1F0] transition-colors min-w-0"
                     >
                         <AppIcon name="calendar" size="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                         <span class="font-bold text-slate-900 dark:text-white">{{ proximoEvento.nombre_evento }}</span>
@@ -552,7 +552,7 @@ const formatearFechaEvento = (valor) => {
                         <Link
                             v-if="permisosPerfil.notificaciones_consultar && (alertasOperativas.notificaciones_pendientes ?? 0) > 0"
                             href="/notificaciones?estado=pendiente"
-                            class="px-2.5 py-1 rounded-lg bg-sky-50 dark:bg-sky-500/15 border border-sky-200 dark:border-sky-500/30 text-[11px] font-bold text-sky-800 dark:text-sky-300 hover:border-sky-400 transition-colors"
+                            class="px-2.5 py-1 rounded-lg bg-[#E6F8F7] dark:bg-[#006A6A]/25 border border-[#8CDDDD] dark:border-[#67B8B8]/35 text-[11px] font-bold text-[#004F50] dark:text-[#9FF1F0] hover:border-[#1F7A7A] transition-colors"
                         >
                             {{ alertasOperativas.notificaciones_pendientes }} notif. pendientes
                         </Link>
@@ -642,12 +642,12 @@ const formatearFechaEvento = (valor) => {
 
                                 <span
                                     v-if="etiquetaAsistenciaFiltro"
-                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-100 dark:bg-sky-500/20 text-sky-800 dark:text-sky-200 text-xs font-bold"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#9FF1F0]/70 dark:bg-[#006A6A]/35 text-[#002020] dark:text-[#9FF1F0] text-xs font-bold"
                                 >
                                     <span>{{ etiquetaAsistenciaFiltro }}</span>
                                     <button
                                         type="button"
-                                        class="hover:text-sky-950 dark:hover:text-white cursor-pointer"
+                                        class="hover:text-[#231A14] dark:hover:text-white cursor-pointer"
                                         aria-label="Quitar filtro de asistencia"
                                         @click="asistenciaFiltro = 'todos'; navegarFiltros()"
                                     >
@@ -672,7 +672,7 @@ const formatearFechaEvento = (valor) => {
                                 <button
                                     v-if="busqueda || nivelFiltro || asistenciaFiltro !== 'todos' || estadoFiltro !== 'activos'"
                                     type="button"
-                                    class="text-xs font-bold text-sky-700 dark:text-sky-400 hover:underline cursor-pointer"
+                                    class="text-xs font-bold text-[#006A6A] dark:text-[#9FF1F0] hover:underline cursor-pointer"
                                     @click="limpiarTodosLosFiltros"
                                 >
                                     Limpiar filtros
@@ -697,7 +697,7 @@ const formatearFechaEvento = (valor) => {
                             <tbody>
                                 <tr v-for="alumno in alumnos.data" :key="alumno.matricula">
                                     <td>
-                                        <span class="inline-block whitespace-nowrap font-mono font-bold text-sky-700 dark:text-sky-400 text-xs bg-sky-50 dark:bg-sky-500/10 px-2.5 py-1 rounded-md border border-sky-200/60 dark:border-sky-500/20">
+                                        <span class="inline-block whitespace-nowrap font-mono font-bold text-[#004F50] dark:text-[#9FF1F0] text-xs bg-[#E6F8F7] dark:bg-[#006A6A]/25 px-2.5 py-1 rounded-md border border-[#8CDDDD]/80 dark:border-[#67B8B8]/30">
                                             {{ alumno.matricula }}
                                         </span>
                                     </td>
@@ -823,7 +823,7 @@ const formatearFechaEvento = (valor) => {
                                     </div>
                                     <div class="min-w-0">
                                         <div class="flex flex-wrap items-center gap-1.5">
-                                            <span class="font-mono font-bold text-sky-700 dark:text-sky-400 text-[11px] bg-sky-50 dark:bg-sky-500/10 px-2 py-0.5 rounded border border-sky-200/60 dark:border-sky-500/20">
+                                            <span class="font-mono font-bold text-[#004F50] dark:text-[#9FF1F0] text-[11px] bg-[#E6F8F7] dark:bg-[#006A6A]/25 px-2 py-0.5 rounded border border-[#8CDDDD]/80 dark:border-[#67B8B8]/30">
                                                 {{ alumno.matricula }}
                                             </span>
                                             <span :class="alumno.activo ? 'badge badge-blue text-[10px]' : 'badge badge-slate text-[10px]'">
@@ -904,11 +904,11 @@ const formatearFechaEvento = (valor) => {
                 <!-- Pulso compacto debajo del padrón: últimos 5 accesos hoy -->
                 <section v-if="ultimosAccesosHoy.length > 0" class="mt-6 premium-card-static p-4 sm:p-5">
                     <div class="flex items-center justify-between gap-3 mb-3">
-                        <h2 class="font-display font-black text-sm text-slate-900 dark:text-white inline-flex items-center gap-2">
-                            <AppIcon name="history" size="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                        <h2 class="font-display font-black text-sm text-[#231A14] dark:text-[#FFF8F5] inline-flex items-center gap-2">
+                            <AppIcon name="history" size="w-4 h-4 text-[#006A6A] dark:text-[#9FF1F0]" />
                             <span>Últimos accesos hoy</span>
                         </h2>
-                        <Link href="/historial" class="text-xs font-bold text-sky-700 dark:text-sky-400 hover:underline inline-flex items-center gap-1">
+                        <Link href="/historial" class="text-xs font-bold text-[#006A6A] dark:text-[#9FF1F0] hover:underline inline-flex items-center gap-1">
                             <span>Ver historial</span>
                             <AppIcon name="arrow-right" size="w-3.5 h-3.5" />
                         </Link>
@@ -984,28 +984,28 @@ const formatearFechaEvento = (valor) => {
         >
             <div class="fixed inset-0 bg-slate-950/65 backdrop-blur-md" @click="cerrarFichaAlumno"></div>
 
-            <div class="relative w-full max-w-2xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-white/60 dark:border-white/10 overflow-hidden z-10 max-h-[92vh] flex flex-col">
-                <div class="h-1.5 w-full bg-gradient-to-r from-sky-500 via-blue-600 to-purple-600"></div>
+            <div class="relative w-full max-w-2xl bg-[#FFFDFB] dark:bg-[#1F1814] rounded-3xl shadow-2xl border border-[#E0BFB9]/80 dark:border-white/10 overflow-hidden z-10 max-h-[92vh] flex flex-col">
+                <div class="h-1.5 w-full bg-gradient-to-r from-[#B83B2A] via-[#D99B26] to-[#006A6A]"></div>
 
-                <div class="p-5 sm:p-6 border-b border-slate-200/70 dark:border-white/[0.08] flex items-center justify-between gap-3">
+                <div class="p-5 sm:p-6 border-b border-[#E0BFB9]/60 dark:border-white/[0.08] flex items-center justify-between gap-3">
                     <div class="flex items-center gap-3 min-w-0">
-                        <div class="w-12 h-12 rounded-2xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0">
+                        <div class="w-12 h-12 rounded-2xl overflow-hidden bg-[#F5EFE4] dark:bg-[#2B211B] border border-[#E0BFB9] dark:border-white/15 flex items-center justify-center shrink-0">
                             <img
                                 v-if="alumnoConsulta.foto_url"
                                 :src="alumnoConsulta.foto_url"
                                 :alt="`Foto de ${alumnoConsulta.nombre_completo}`"
                                 class="w-full h-full object-cover"
                             />
-                            <span v-else class="font-display font-black text-base text-sky-600 dark:text-sky-400">
+                            <span v-else class="font-display font-black text-base text-[#006A6A] dark:text-[#9FF1F0]">
                                 {{ alumnoConsulta.nombre?.charAt(0) || 'A' }}
                             </span>
                         </div>
                         <div class="min-w-0">
-                            <h3 class="font-display font-black text-lg text-slate-900 dark:text-white uppercase truncate">
+                            <h3 class="font-display font-black text-lg text-[#231A14] dark:text-[#FFF8F5] uppercase truncate">
                                 {{ alumnoConsulta.nombre_completo }}
                             </h3>
                             <div class="flex flex-wrap items-center gap-2 mt-1">
-                                <span class="font-mono text-xs font-bold text-sky-700 dark:text-sky-400">
+                                <span class="font-mono text-xs font-bold text-[#006A6A] dark:text-[#9FF1F0]">
                                     Matrícula: {{ alumnoConsulta.matricula }}
                                 </span>
                                 <span :class="alumnoConsulta.activo ? 'badge badge-blue text-[10px]' : 'badge badge-slate text-[10px]'">
@@ -1074,10 +1074,10 @@ const formatearFechaEvento = (valor) => {
                     <!-- Tutores vinculados -->
                     <div class="space-y-3">
                         <div class="flex items-center justify-between gap-2">
-                            <h4 class="font-display font-black text-sm text-slate-900 dark:text-white">
+                            <h4 class="font-display font-black text-sm text-[#231A14] dark:text-[#FFF8F5]">
                                 Tutores vinculados ({{ (alumnoConsulta.tutores ?? []).length }})
                             </h4>
-                            <Link href="/tutores" class="text-xs font-bold text-sky-700 dark:text-sky-400 hover:underline">
+                            <Link href="/tutores" class="text-xs font-bold text-[#006A6A] dark:text-[#9FF1F0] hover:underline">
                                 Ir a directorio de tutores
                             </Link>
                         </div>
@@ -1140,8 +1140,8 @@ const formatearFechaEvento = (valor) => {
                             class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-white/10 space-y-3"
                             @submit.prevent="vincularTutorDesdeFicha"
                         >
-                            <p class="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
-                                <AppIcon name="link" size="w-3.5 h-3.5 text-sky-500" />
+                            <p class="text-xs font-bold text-[#231A14] dark:text-[#FFF8F5] flex items-center gap-1.5">
+                                <AppIcon name="link" size="w-3.5 h-3.5 text-[#006A6A] dark:text-[#9FF1F0]" />
                                 <span>Vincular tutor registrado</span>
                             </p>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1232,15 +1232,15 @@ const formatearFechaEvento = (valor) => {
         >
             <div class="fixed inset-0 bg-slate-950/65 backdrop-blur-md" @click="modalAbierto = false"></div>
 
-            <div class="relative w-full max-w-2xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-white/60 dark:border-white/10 overflow-hidden z-10 max-h-[90vh] flex flex-col">
-                <div class="h-1.5 w-full bg-gradient-to-r from-sky-500 via-blue-600 to-purple-600"></div>
+            <div class="relative w-full max-w-2xl bg-[#FFFDFB] dark:bg-[#1F1814] rounded-3xl shadow-2xl border border-[#E0BFB9]/80 dark:border-white/10 overflow-hidden z-10 max-h-[90vh] flex flex-col">
+                <div class="h-1.5 w-full bg-gradient-to-r from-[#B83B2A] via-[#D99B26] to-[#006A6A]"></div>
 
-                <div class="p-5 sm:p-6 border-b border-slate-200/70 dark:border-white/[0.08] flex justify-between items-center bg-slate-50/50 dark:bg-slate-900/50 shrink-0">
+                <div class="p-5 sm:p-6 border-b border-[#E0BFB9]/60 dark:border-white/[0.08] flex justify-between items-center bg-[#F5EFE4]/50 dark:bg-[#2B211B]/50 shrink-0">
                     <div>
-                        <h3 class="font-display font-black text-lg text-slate-900 dark:text-white">
+                        <h3 class="font-display font-black text-lg text-[#231A14] dark:text-[#FFF8F5]">
                             {{ modoEdicion ? 'Editar Expediente de Alumno' : 'Registrar Nuevo Alumno' }}
                         </h3>
-                        <p v-if="modoEdicion" class="text-xs text-sky-600 dark:text-sky-400 font-mono font-bold mt-0.5">
+                        <p v-if="modoEdicion" class="text-xs text-[#006A6A] dark:text-[#9FF1F0] font-mono font-bold mt-0.5">
                             Matrícula: {{ matriculaSeleccionada }}
                         </p>
                     </div>
@@ -1385,7 +1385,7 @@ const formatearFechaEvento = (valor) => {
                                 id="alumno-foto"
                                 type="file"
                                 accept="image/jpeg,image/png,image/webp"
-                                class="input-premium w-full file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-sky-50 file:text-sky-700 cursor-pointer"
+                                class="input-premium w-full file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#E6F8F7] file:text-[#004F50] cursor-pointer"
                                 @change="handleFotoChange"
                             />
                             <p v-if="form.errors.foto_perfil" class="field-error">{{ form.errors.foto_perfil }}</p>
