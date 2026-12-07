@@ -1,9 +1,13 @@
 <script setup>
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { computed, ref, watch } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
+import ActionButton from '@/Components/ActionButton.vue';
 import AppIcon from '@/Components/AppIcon.vue';
+import InlineConfirm from '@/Components/InlineConfirm.vue';
 import Pagination from '@/Components/Pagination.vue';
+import SkeletonLoader from '@/Components/SkeletonLoader.vue';
 import AppShell from '@/Layouts/AppShell.vue';
+import { animateShakeError } from '@/utils/motionEngine';
 
 const props = defineProps({
     tutores: {
@@ -23,7 +27,15 @@ const props = defineProps({
 const busqueda = ref(props.filtros?.busqueda ?? '');
 const filtroRapido = ref('todos'); // 'todos' | 'con_alumnos' | 'sin_alumnos' | 'telegram'
 const confirmandoDesvincular = ref(''); // `${tutorId}:${matricula}`
+const desvinculandoClave = ref('');
+const cargandoLista = ref(false);
+const modalTutorPanelRef = ref(null);
+const modalVinculoPanelRef = ref(null);
+const guardadoTutorExito = ref(false);
+const guardadoVinculoExito = ref(false);
 let debounce = null;
+let timerTutorExito = null;
+let timerVinculoExito = null;
 
 watch(busqueda, (valor) => {
     if (debounce) clearTimeout(debounce);
@@ -32,8 +44,20 @@ watch(busqueda, (valor) => {
             preserveState: true,
             preserveScroll: true,
             replace: true,
+            onStart: () => {
+                cargandoLista.value = true;
+            },
+            onFinish: () => {
+                cargandoLista.value = false;
+            },
         });
     }, 280);
+});
+
+onUnmounted(() => {
+    if (debounce) clearTimeout(debounce);
+    if (timerTutorExito) clearTimeout(timerTutorExito);
+    if (timerVinculoExito) clearTimeout(timerVinculoExito);
 });
 
 const tutoresVisibles = computed(() => {
@@ -104,7 +128,16 @@ const guardarTutor = () => {
     formTutor.post(url, {
         preserveScroll: true,
         onSuccess: () => {
-            modalTutor.value = false;
+            guardadoTutorExito.value = true;
+            if (timerTutorExito) clearTimeout(timerTutorExito);
+            timerTutorExito = setTimeout(() => {
+                guardadoTutorExito.value = false;
+                modalTutor.value = false;
+                timerTutorExito = null;
+            }, 340);
+        },
+        onError: () => {
+            animateShakeError(modalTutorPanelRef.value);
         },
     });
 };
@@ -123,15 +156,29 @@ const guardarVinculo = () => {
     formVinculo.post(`/tutores/${tutorParaVincular.value.id}/vincular-alumno`, {
         preserveScroll: true,
         onSuccess: () => {
-            modalVinculo.value = false;
+            guardadoVinculoExito.value = true;
+            if (timerVinculoExito) clearTimeout(timerVinculoExito);
+            timerVinculoExito = setTimeout(() => {
+                guardadoVinculoExito.value = false;
+                modalVinculo.value = false;
+                timerVinculoExito = null;
+            }, 340);
+        },
+        onError: () => {
+            animateShakeError(modalVinculoPanelRef.value);
         },
     });
 };
 
 const desvincular = (tutorId, matricula) => {
+    const clave = `${tutorId}:${matricula}`;
     confirmandoDesvincular.value = '';
+    desvinculandoClave.value = clave;
     router.delete(`/tutores/${tutorId}/desvincular-alumno/${encodeURIComponent(matricula)}`, {
         preserveScroll: true,
+        onFinish: () => {
+            desvinculandoClave.value = '';
+        },
     });
 };
 </script>
@@ -144,8 +191,8 @@ const desvincular = (tutorId, matricula) => {
             <div class="p-4 sm:p-6 md:p-8 max-w-7xl mx-auto space-y-6">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
-                        <h1 class="font-display font-black text-2xl sm:text-3xl text-slate-900 dark:text-white tracking-tight text-balance">
-                            Directorio de <span class="text-gradient-primary">Tutores</span>
+                        <h1 class="font-display font-semibold text-xl sm:text-2xl text-slate-900 dark:text-white tracking-tight text-balance">
+                            Directorio de Tutores
                         </h1>
                         <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
                             Vínculos familiares, contactos secundarios y seguimiento auditable por alumno.
@@ -210,6 +257,8 @@ const desvincular = (tutorId, matricula) => {
                         </div>
                     </div>
 
+                    <SkeletonLoader :show="cargandoLista" variant="list" :rows="3" :delay-ms="150" />
+
                     <div v-auto-animate class="divide-y divide-slate-200/70 dark:divide-white/[0.06]">
                         <article
                             v-for="tutor in tutoresVisibles"
@@ -238,42 +287,32 @@ const desvincular = (tutorId, matricula) => {
                                         </span>
                                     </div>
 
-                                    <div class="pt-1 flex flex-wrap gap-2">
+                                    <div v-auto-animate class="pt-1 flex flex-wrap gap-2">
                                         <span
                                             v-for="al in tutor.alumnos"
                                             :key="al.matricula"
-                                            class="inline-flex items-center gap-2 text-xs px-2.5 py-1 rounded-xl bg-[#E6F8F7] dark:bg-[#006A6A]/25 text-[#004F50] dark:text-[#9FF1F0] border border-[#8CDDDD]/80 dark:border-[#67B8B8]/30"
+                                            :class="desvinculandoClave === `${tutor.id}:${al.matricula}` ? 'row-deleting' : ''"
+                                            class="inline-flex items-center gap-2 text-xs px-2.5 py-1 rounded-xl bg-sky-50 dark:bg-sky-500/10 text-sky-800 dark:text-sky-300 border border-sky-200/60 dark:border-sky-500/20 transition-colors"
                                         >
                                             <span class="font-mono font-bold">{{ al.matricula }}</span>
                                             <span>{{ al.nombre_completo }}</span>
                                             <span v-if="al.es_tutor_principal" class="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300">(Principal)</span>
 
-                                            <template v-if="confirmandoDesvincular === `${tutor.id}:${al.matricula}`">
-                                                <button
-                                                    type="button"
-                                                    class="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold cursor-pointer"
-                                                    @click="desvincular(tutor.id, al.matricula)"
-                                                >
-                                                    Quitar
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    class="text-[10px] font-bold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
-                                                    @click="confirmandoDesvincular = ''"
-                                                >
-                                                    No
-                                                </button>
-                                            </template>
-                                            <button
-                                                v-else
-                                                type="button"
-                                                class="text-rose-500 hover:text-rose-700 font-bold px-1 cursor-pointer"
-                                                :aria-label="`Desvincular ${al.nombre_completo}`"
-                                                title="Desvincular alumno"
-                                                @click="confirmandoDesvincular = `${tutor.id}:${al.matricula}`"
-                                            >
-                                                ×
-                                            </button>
+                                            <InlineConfirm
+                                                compact
+                                                :confirming="confirmandoDesvincular === `${tutor.id}:${al.matricula}`"
+                                                :loading="desvinculandoClave === `${tutor.id}:${al.matricula}`"
+                                                prompt="¿Quitar?"
+                                                confirm-label="Quitar"
+                                                cancel-label="No"
+                                                loading-label="Quitando..."
+                                                trigger-icon="x"
+                                                :trigger-label="`Desvincular ${al.nombre_completo}`"
+                                                trigger-title="Desvincular alumno"
+                                                @request="confirmandoDesvincular = `${tutor.id}:${al.matricula}`"
+                                                @confirm="desvincular(tutor.id, al.matricula)"
+                                                @cancel="confirmandoDesvincular = ''"
+                                            />
                                         </span>
                                         <span v-if="tutor.alumnos.length === 0" class="text-xs text-amber-700 dark:text-amber-300 font-medium">
                                             Sin alumnos vinculados actualmente
@@ -329,7 +368,7 @@ const desvincular = (tutorId, matricula) => {
         <Transition name="modal-pop">
             <div v-if="modalTutor" class="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
                 <div class="fixed inset-0 bg-slate-950/65 backdrop-blur-md" @click="modalTutor = false"></div>
-                <div class="modal-panel relative w-full max-w-xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-white/60 dark:border-white/10 overflow-hidden z-10 max-h-[90vh] flex flex-col">
+                <div ref="modalTutorPanelRef" class="modal-panel relative w-full max-w-xl bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-white/10 overflow-hidden z-10 max-h-[90vh] flex flex-col">
                     <div class="p-5 border-b border-slate-200/70 dark:border-white/[0.08] flex justify-between items-center">
                         <h3 class="font-display font-black text-lg text-slate-900 dark:text-white">
                             {{ tutorEditando ? 'Editar Tutor' : 'Registrar Nuevo Tutor' }}
@@ -386,9 +425,15 @@ const desvincular = (tutorId, matricula) => {
 
                         <div class="pt-4 border-t border-slate-200/70 dark:border-white/[0.08] flex justify-end gap-3">
                             <button type="button" class="btn-ghost" @click="modalTutor = false">Cancelar</button>
-                            <button type="submit" :disabled="formTutor.processing" class="btn-premium">
-                                <span>{{ formTutor.processing ? 'Guardando...' : 'Guardar Tutor' }}</span>
-                            </button>
+                            <ActionButton
+                                type="submit"
+                                :loading="formTutor.processing"
+                                :success="guardadoTutorExito"
+                                loading-text="Guardando..."
+                                success-text="Guardado"
+                            >
+                                Guardar Tutor
+                            </ActionButton>
                         </div>
                     </form>
                 </div>
@@ -399,7 +444,7 @@ const desvincular = (tutorId, matricula) => {
         <Transition name="modal-pop">
             <div v-if="modalVinculo" class="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
                 <div class="fixed inset-0 bg-slate-950/65 backdrop-blur-md" @click="modalVinculo = false"></div>
-                <div class="modal-panel relative w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-white/60 dark:border-white/10 overflow-hidden z-10">
+                <div ref="modalVinculoPanelRef" class="modal-panel relative w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-white/10 overflow-hidden z-10">
                     <div class="p-5 border-b border-slate-200/70 dark:border-white/[0.08] flex justify-between items-center">
                         <h3 class="font-display font-black text-base text-slate-900 dark:text-white">
                             Vincular alumno a {{ tutorParaVincular?.nombre_completo }}
@@ -424,14 +469,20 @@ const desvincular = (tutorId, matricula) => {
                             <input id="vinc-parentesco" v-model="formVinculo.parentesco" type="text" class="input-premium w-full" />
                         </div>
                         <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
-                            <input v-model="formVinculo.es_tutor_principal" type="checkbox" class="rounded border-[#E0BFB9] text-[#006A6A] accent-[#006A6A]" />
+                            <input v-model="formVinculo.es_tutor_principal" type="checkbox" class="rounded border-slate-300 text-sky-600" />
                             <span>Marcar como tutor principal del alumno</span>
                         </label>
                         <div class="pt-3 border-t border-slate-200/70 dark:border-white/[0.08] flex justify-end gap-2">
                             <button type="button" class="btn-ghost" @click="modalVinculo = false">Cancelar</button>
-                            <button type="submit" :disabled="formVinculo.processing" class="btn-premium">
-                                {{ formVinculo.processing ? 'Vinculando...' : 'Vincular' }}
-                            </button>
+                            <ActionButton
+                                type="submit"
+                                :loading="formVinculo.processing"
+                                :success="guardadoVinculoExito"
+                                loading-text="Vinculando..."
+                                success-text="Vinculado"
+                            >
+                                Vincular
+                            </ActionButton>
                         </div>
                     </form>
                 </div>

@@ -3,6 +3,7 @@ import { Head, usePage } from '@inertiajs/vue3';
 import QRCode from 'qrcode';
 import { computed, ref } from 'vue';
 import AppIcon from '@/Components/AppIcon.vue';
+import BeadDownloadButton from '@/Components/BeadDownloadButton.vue';
 import CredencialCard from '@/Components/CredencialCard.vue';
 import AppShell from '@/Layouts/AppShell.vue';
 
@@ -88,7 +89,7 @@ const generarQr = async (item, ancho = 320) => {
         width: ancho,
         margin: 2,
         errorCorrectionLevel: 'M',
-        color: { dark: '#231A14', light: '#ffffff' },
+        color: { dark: '#102944', light: '#ffffff' },
     });
 };
 
@@ -210,9 +211,9 @@ const dibujarTextoMultilinea = (ctx, texto, x, y, maxWidth, lineHeight, maxLines
 };
 
 const colorAcentoRol = (rol) => {
-    if (rol === 'Alumno') return '#006A6A';
-    if (rol === 'Tutor') return '#9F6D00';
-    return '#962315';
+    if (rol === 'Alumno') return '#009FE3';
+    if (rol === 'Tutor') return '#D97706';
+    return '#7C3AED';
 };
 
 const dispararDescargaPng = (dataUrl, nombreArchivo) => {
@@ -256,14 +257,14 @@ const descargarCredencialPng = async () => {
             throw new Error('Canvas no disponible');
         }
 
-        // Fondo hoja limpia Papel Amate
-        ctx.fillStyle = '#F5EFE4';
+        // Fondo hoja limpia
+        ctx.fillStyle = '#f1f5f9';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
 
         const dibujarMarcoTarjeta = (x, y) => {
-            ctx.fillStyle = '#FFF8F5';
+            ctx.fillStyle = '#ffffff';
             ctx.fillRect(x, y, cardW, cardH);
-            ctx.strokeStyle = '#E0BFB9';
+            ctx.strokeStyle = '#cbd5e1';
             ctx.lineWidth = 3;
             ctx.strokeRect(x, y, cardW, cardH);
             ctx.fillStyle = acento;
@@ -275,23 +276,23 @@ const descargarCredencialPng = async () => {
         const fy = pad;
         dibujarMarcoTarjeta(fx, fy);
 
-        ctx.fillStyle = '#231A14';
+        ctx.fillStyle = '#102944';
         ctx.fillRect(fx, fy + 14, cardW, 136);
-        ctx.fillStyle = '#D99B26';
+        ctx.fillStyle = '#009FE3';
         ctx.fillRect(fx, fy + 150, cardW, 6);
 
         if (imgLogo) {
             ctx.drawImage(imgLogo, fx + 28, fy + 38, 86, 86);
         }
 
-        ctx.fillStyle = '#FFF8F5';
+        ctx.fillStyle = '#ffffff';
         ctx.font = 'bold 21px "Segoe UI", sans-serif';
         ctx.textAlign = 'left';
         ctx.fillText('CENTRO DE ATENCIÓN MÚLTIPLE #48', fx + 130, fy + 68, cardW - 150);
-        ctx.fillStyle = '#9FF1F0';
+        ctx.fillStyle = '#38BDF8';
         ctx.font = 'bold 20px "Segoe UI", sans-serif';
         ctx.fillText('TONALPOUHQUI', fx + 130, fy + 98, cardW - 150);
-        ctx.fillStyle = '#FFDEAE';
+        ctx.fillStyle = '#cbd5e1';
         ctx.font = '600 15px "Segoe UI", sans-serif';
         ctx.fillText('NANCHITAL, VERACRUZ', fx + 130, fy + 124, cardW - 150);
 
@@ -300,39 +301,39 @@ const descargarCredencialPng = async () => {
         const photoH = 228;
         const photoX = fx + (cardW - photoW) / 2;
         const photoY = fy + 195;
-        ctx.fillStyle = '#FFF8F5';
+        ctx.fillStyle = '#f8fafc';
         ctx.fillRect(photoX, photoY, photoW, photoH);
         if (imgFoto) {
             ctx.drawImage(imgFoto, photoX, photoY, photoW, photoH);
         } else {
-            ctx.fillStyle = '#745B56';
+            ctx.fillStyle = '#94a3b8';
             ctx.font = 'bold 18px "Segoe UI", sans-serif';
             ctx.textAlign = 'center';
             ctx.fillText('SIN FOTO', fx + cardW / 2, photoY + photoH / 2 + 6);
         }
-        ctx.strokeStyle = '#231A14';
+        ctx.strokeStyle = '#102944';
         ctx.lineWidth = 4;
         ctx.strokeRect(photoX, photoY, photoW, photoH);
 
         // Nombre del titular
-        ctx.fillStyle = '#231A14';
+        ctx.fillStyle = '#102944';
         ctx.font = 'bold 26px "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
         dibujarTextoMultilinea(ctx, String(item.nombre_completo || '').toUpperCase(), fx + cardW / 2, fy + 480, cardW - 60, 34, 2);
 
         if (item.subtitulo) {
-            ctx.fillStyle = '#59413D';
+            ctx.fillStyle = '#64748b';
             ctx.font = '600 18px "Segoe UI", sans-serif';
             ctx.fillText(String(item.subtitulo), fx + cardW / 2, fy + 558, cardW - 60);
         }
 
         // Matrícula / ID con ceros iniciales preservados
-        ctx.fillStyle = '#E6F8F7';
+        ctx.fillStyle = '#f0f9ff';
         ctx.fillRect(fx + 80, fy + 590, cardW - 160, 56);
-        ctx.strokeStyle = '#67B8B8';
+        ctx.strokeStyle = '#bae6fd';
         ctx.lineWidth = 2;
         ctx.strokeRect(fx + 80, fy + 590, cardW - 160, 56);
-        ctx.fillStyle = '#004F50';
+        ctx.fillStyle = '#0369a1';
         ctx.font = 'bold 17px "Segoe UI", sans-serif';
         ctx.fillText(`MATRÍCULA / ID: ${item.id}`, fx + cardW / 2, fy + 625, cardW - 180);
 
@@ -344,15 +345,15 @@ const descargarCredencialPng = async () => {
         ctx.fillText(String(item.etiqueta_rol || item.rol).toUpperCase(), fx + cardW / 2, fy + 708);
 
         // Pie frente
-        ctx.fillStyle = '#231A14';
+        ctx.fillStyle = '#102944';
         ctx.fillRect(fx, fy + cardH - 64, cardW, 64);
-        ctx.fillStyle = '#D99B26';
+        ctx.fillStyle = '#009FE3';
         ctx.fillRect(fx, fy + cardH - 66, cardW, 4);
-        ctx.fillStyle = '#F5EFE4';
+        ctx.fillStyle = '#e2e8f0';
         ctx.font = 'bold 15px "Segoe UI", sans-serif';
         ctx.textAlign = 'left';
         ctx.fillText(props.cicloEscolar.toUpperCase(), fx + 24, fy + cardH - 26);
-        ctx.fillStyle = '#FFDEAE';
+        ctx.fillStyle = '#38BDF8';
         ctx.textAlign = 'right';
         ctx.fillText('FAMILYLOCK', fx + cardW - 24, fy + cardH - 26);
 
@@ -361,20 +362,20 @@ const descargarCredencialPng = async () => {
         const by = pad;
         dibujarMarcoTarjeta(bx, by);
 
-        ctx.fillStyle = '#231A14';
+        ctx.fillStyle = '#102944';
         ctx.fillRect(bx, by + 14, cardW, 114);
-        ctx.fillStyle = '#D99B26';
+        ctx.fillStyle = '#009FE3';
         ctx.fillRect(bx, by + 128, cardW, 6);
 
         if (imgLogo) {
             ctx.drawImage(imgLogo, bx + 26, by + 34, 68, 68);
         }
 
-        ctx.fillStyle = '#FFF8F5';
+        ctx.fillStyle = '#ffffff';
         ctx.font = 'bold 19px "Segoe UI", sans-serif';
         ctx.textAlign = 'left';
         ctx.fillText('CAM #48 TONALPOUHQUI', bx + 110, by + 64);
-        ctx.fillStyle = '#9FF1F0';
+        ctx.fillStyle = '#38BDF8';
         ctx.font = 'bold 15px "Segoe UI", sans-serif';
         ctx.fillText('IDENTIFICACIÓN Y CONTROL DE ACCESO', bx + 110, by + 92);
 
@@ -384,7 +385,7 @@ const descargarCredencialPng = async () => {
         const qrBoxY = by + 178;
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize);
-        ctx.strokeStyle = '#231A14';
+        ctx.strokeStyle = '#102944';
         ctx.lineWidth = 4;
         ctx.strokeRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize);
 
@@ -392,35 +393,35 @@ const descargarCredencialPng = async () => {
             ctx.drawImage(imgQr, qrBoxX + 18, qrBoxY + 18, qrBoxSize - 36, qrBoxSize - 36);
         }
 
-        ctx.fillStyle = '#231A14';
+        ctx.fillStyle = '#102944';
         ctx.font = 'bold 22px "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText('ACCESO DIGITAL ESCOLAR', bx + cardW / 2, by + 602);
 
-        ctx.fillStyle = '#59413D';
+        ctx.fillStyle = '#475569';
         ctx.font = '500 16px "Segoe UI", sans-serif';
         ctx.fillText('Presenta este código en el lector óptico de', bx + cardW / 2, by + 636);
         ctx.fillText('FamilyLock para validar tu ingreso al plantel.', bx + cardW / 2, by + 660);
 
-        ctx.fillStyle = '#F5EFE4';
+        ctx.fillStyle = '#f1f5f9';
         ctx.fillRect(bx + 90, by + 694, cardW - 180, 44);
-        ctx.strokeStyle = '#E0BFB9';
+        ctx.strokeStyle = '#cbd5e1';
         ctx.lineWidth = 2;
         ctx.strokeRect(bx + 90, by + 694, cardW - 180, 44);
-        ctx.fillStyle = '#231A14';
+        ctx.fillStyle = '#334155';
         ctx.font = 'bold 16px Consolas, monospace';
         ctx.fillText(`TITULAR: ${item.id} · ${item.rol}`, bx + cardW / 2, by + 722);
 
         // Pie reverso
-        ctx.fillStyle = '#231A14';
+        ctx.fillStyle = '#102944';
         ctx.fillRect(bx, by + cardH - 64, cardW, 64);
-        ctx.fillStyle = '#D99B26';
+        ctx.fillStyle = '#009FE3';
         ctx.fillRect(bx, by + cardH - 66, cardW, 4);
-        ctx.fillStyle = '#F5EFE4';
+        ctx.fillStyle = '#cbd5e1';
         ctx.font = 'bold 14px "Segoe UI", sans-serif';
         ctx.textAlign = 'left';
         ctx.fillText('DOCUMENTO OFICIAL INTRANSFERIBLE', bx + 24, by + cardH - 26);
-        ctx.fillStyle = '#FFDEAE';
+        ctx.fillStyle = '#38BDF8';
         ctx.textAlign = 'right';
         ctx.fillText(props.cicloEscolar.toUpperCase(), bx + cardW - 24, by + cardH - 26);
 
@@ -463,8 +464,8 @@ const descargarSoloQrPng = async () => {
             <div v-show="!modoImpresionMasiva" class="p-4 sm:p-6 md:p-8 max-w-7xl mx-auto no-print">
                 <div class="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
-                        <h1 class="font-display font-black text-2xl sm:text-3xl text-slate-900 dark:text-white tracking-tight">
-                            Credenciales <span class="text-gradient-primary">Institucionales</span>
+                        <h1 class="font-display font-semibold text-xl sm:text-2xl text-slate-900 dark:text-white tracking-tight">
+                            Credenciales Institucionales
                         </h1>
                         <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
                             Tarjetas institucionales CR80 doble cara con código QR firmado y compatible con credenciales anteriores.
@@ -539,13 +540,13 @@ const descargarSoloQrPng = async () => {
                                     :alt="item.nombre_completo"
                                     class="w-full h-full object-cover"
                                 />
-                                <span v-else class="font-display font-black text-sm text-[#006A6A] dark:text-[#9FF1F0]">
+                                <span v-else class="font-display font-black text-sm text-sky-600 dark:text-sky-400">
                                     {{ item.nombre_completo?.charAt(0) || 'C' }}
                                 </span>
                             </div>
                             <div class="min-w-0">
                                 <div class="flex items-center gap-2">
-                                    <span class="font-mono text-xs font-bold text-[#006A6A] dark:text-[#9FF1F0]">{{ item.id }}</span>
+                                    <span class="font-mono text-xs font-bold text-sky-700 dark:text-sky-400">{{ item.id }}</span>
                                     <span
                                         class="badge text-[10px]"
                                         :class="{
@@ -599,7 +600,7 @@ const descargarSoloQrPng = async () => {
                         <div class="inline-flex p-1 rounded-xl bg-slate-200/80 dark:bg-slate-800 text-xs font-bold">
                             <button
                                 type="button"
-                                class="px-3 py-1.5 rounded-lg transition-all"
+                                class="px-3 py-1.5 rounded-lg transition-colors"
                                 :class="tipoImpresionMasiva === 'ambas' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
                                 @click="tipoImpresionMasiva = 'ambas'"
                             >
@@ -607,7 +608,7 @@ const descargarSoloQrPng = async () => {
                             </button>
                             <button
                                 type="button"
-                                class="px-3 py-1.5 rounded-lg transition-all"
+                                class="px-3 py-1.5 rounded-lg transition-colors"
                                 :class="tipoImpresionMasiva === 'frentes' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
                                 @click="tipoImpresionMasiva = 'frentes'"
                             >
@@ -615,7 +616,7 @@ const descargarSoloQrPng = async () => {
                             </button>
                             <button
                                 type="button"
-                                class="px-3 py-1.5 rounded-lg transition-all"
+                                class="px-3 py-1.5 rounded-lg transition-colors"
                                 :class="tipoImpresionMasiva === 'reversos' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
                                 @click="tipoImpresionMasiva = 'reversos'"
                             >
@@ -728,7 +729,7 @@ const descargarSoloQrPng = async () => {
                     />
                     <button
                         type="button"
-                        class="inline-flex items-center gap-1.5 text-xs font-semibold text-[#59413D] dark:text-[#CBBAB2] hover:text-[#006A6A] dark:hover:text-[#9FF1F0] transition-colors cursor-pointer"
+                        class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-sky-600 dark:hover:text-sky-300 transition-colors cursor-pointer"
                         @click="isCardFlipped = !isCardFlipped"
                     >
                         <AppIcon name="refresh" size="w-3.5 h-3.5" />
@@ -758,7 +759,7 @@ const descargarSoloQrPng = async () => {
                     <div class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
                         <button
                             type="button"
-                            class="py-1.5 rounded-lg transition-all"
+                            class="py-1.5 rounded-lg transition-colors"
                             :class="modoImpresionIndividual === 'ambas' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs' : 'text-slate-500'"
                             @click="modoImpresionIndividual = 'ambas'"
                         >
@@ -766,7 +767,7 @@ const descargarSoloQrPng = async () => {
                         </button>
                         <button
                             type="button"
-                            class="py-1.5 rounded-lg transition-all"
+                            class="py-1.5 rounded-lg transition-colors"
                             :class="modoImpresionIndividual === 'frente' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs' : 'text-slate-500'"
                             @click="modoImpresionIndividual = 'frente'"
                         >
@@ -774,7 +775,7 @@ const descargarSoloQrPng = async () => {
                         </button>
                         <button
                             type="button"
-                            class="py-1.5 rounded-lg transition-all"
+                            class="py-1.5 rounded-lg transition-colors"
                             :class="modoImpresionIndividual === 'reverso' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs' : 'text-slate-500'"
                             @click="modoImpresionIndividual = 'reverso'"
                         >
@@ -785,24 +786,24 @@ const descargarSoloQrPng = async () => {
 
                 <!-- Acciones: Regenerar, Descargar PNG, Solo QR, Imprimir -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                    <button
-                        type="button"
-                        class="btn-secondary text-xs justify-center"
+                    <BeadDownloadButton
+                        :action="descargarCredencialPng"
                         :disabled="descargando"
-                        @click="descargarCredencialPng"
-                    >
-                        <AppIcon name="download" size="w-4 h-4" />
-                        <span>{{ descargando ? 'Generando PNG...' : 'Descargar credencial PNG' }}</span>
-                    </button>
+                        label="Descargar credencial PNG"
+                        done-label="Credencial lista"
+                        accent="sky"
+                        size="sm"
+                        full-width
+                    />
 
-                    <button
-                        type="button"
-                        class="btn-secondary text-xs justify-center"
-                        @click="descargarSoloQrPng"
-                    >
-                        <AppIcon name="qr" size="w-4 h-4" />
-                        <span>Descargar solo QR PNG</span>
-                    </button>
+                    <BeadDownloadButton
+                        :action="descargarSoloQrPng"
+                        label="Descargar solo QR PNG"
+                        done-label="QR listo"
+                        accent="sky"
+                        size="sm"
+                        full-width
+                    />
 
                     <button
                         v-if="puedeRegenerar"

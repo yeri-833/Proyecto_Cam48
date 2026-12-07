@@ -61,15 +61,15 @@ const nombreMesCapitalizado = computed(() => {
 });
 
 const colorEstado = (estado) => {
-    if (estado === 'realizado') return '#006A6A';
-    if (estado === 'cancelado') return '#962315';
-    return '#266596'; // programado
+    if (estado === 'realizado') return '#2f7d5c';
+    if (estado === 'cancelado') return '#b91c1c';
+    return '#2563eb'; // programado
 };
 
 const claseTextoEstado = (estado) => {
-    if (estado === 'realizado') return 'text-[#006A6A] dark:text-[#9FF1F0]';
-    if (estado === 'cancelado') return 'text-[#962315] dark:text-[#FF8A77]';
-    return 'text-[#266596] dark:text-[#CEE5FF]';
+    if (estado === 'realizado') return 'text-emerald-700 dark:text-emerald-300';
+    if (estado === 'cancelado') return 'text-rose-700 dark:text-rose-300';
+    return 'text-blue-700 dark:text-blue-300';
 };
 
 const etiquetaEstado = (estado) => {
@@ -128,7 +128,7 @@ const celdasMes = computed(() => {
 
         let fondoEstilo = null;
         if (iso === hoyIso && coloresUnicos.length === 0) {
-            fondoEstilo = '#231A14';
+            fondoEstilo = '#102944';
         } else if (coloresUnicos.length === 1) {
             fondoEstilo = coloresUnicos[0];
         } else if (coloresUnicos.length >= 2) {
@@ -231,17 +231,17 @@ const seleccionarDia = (celda) => {
             <button
                 v-if="fechaSeleccionada"
                 type="button"
-                class="text-[11px] font-bold text-[#006A6A] dark:text-[#9FF1F0] hover:underline cursor-pointer shrink-0"
+                class="text-[11px] font-bold text-sky-700 dark:text-sky-400 hover:underline cursor-pointer shrink-0"
                 @click="emit('select-date', '')"
             >
                 Ver mes
             </button>
         </div>
 
-        <!-- Tarjeta blanca interior del mes -->
+        <!-- Tarjeta interior del mes armonizada con el panel lateral -->
         <div
             class="space-y-3"
-            :class="panelLateral ? 'rounded-2xl bg-[#FFFDFB] dark:bg-[#2B211B]/80 border border-[#E0BFB9]/70 dark:border-white/10 p-4 shadow-xs' : ''"
+            :class="panelLateral ? 'rounded-xl bg-slate-50/70 dark:bg-[#141A26] border border-slate-200/80 dark:border-white/10 p-4' : ''"
         >
             <div class="flex items-center justify-between gap-2 px-1">
                 <button
@@ -294,9 +294,9 @@ const seleccionarDia = (celda) => {
                         :class="[
                             celda.fondoEstilo
                                 ? 'text-white font-bold shadow-xs'
-                                : 'text-[#231A14] dark:text-[#F5EFE4] hover:bg-[#F5EFE4] dark:hover:bg-[#2B211B]',
-                            celda.esSeleccionada ? 'ring-2 ring-offset-2 ring-[#006A6A] dark:ring-[#67B8B8] dark:ring-offset-[#211A16]' : '',
-                            celda.esHoy && celda.eventos.length > 0 ? 'ring-2 ring-offset-1 ring-[#D99B26] dark:ring-[#DEA02B] dark:ring-offset-[#211A16]' : '',
+                                : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800',
+                            celda.esSeleccionada ? 'ring-2 ring-offset-2 ring-sky-500 dark:ring-offset-slate-900' : '',
+                            celda.esHoy && celda.eventos.length > 0 ? 'ring-2 ring-offset-1 ring-[#102944] dark:ring-sky-300 dark:ring-offset-slate-900' : '',
                         ]"
                         :aria-label="`${celda.dia} de ${nombreMesCapitalizado} de ${anioActual}${celda.eventos.length > 0 ? `, ${celda.eventos.length} evento(s)` : ''}`"
                         @click="seleccionarDia(celda)"
@@ -316,7 +316,7 @@ const seleccionarDia = (celda) => {
                 <button
                     v-if="fechaSeleccionada"
                     type="button"
-                    class="min-h-[36px] px-2 text-[11px] font-bold text-[#006A6A] dark:text-[#9FF1F0] hover:underline cursor-pointer inline-flex items-center gap-0.5"
+                    class="min-h-[36px] px-2 text-[11px] font-bold text-sky-700 dark:text-sky-400 hover:underline cursor-pointer inline-flex items-center gap-0.5"
                     @click="emit('create-on-date', fechaSeleccionada)"
                 >
                     <AppIcon name="plus" size="w-3 h-3" />

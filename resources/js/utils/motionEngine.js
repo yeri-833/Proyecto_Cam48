@@ -5,7 +5,7 @@
  */
 
 const EASE_OUT_EXPO = 'cubic-bezier(0.16, 1, 0.3, 1)';
-const EASE_SPRING_SOFT = 'cubic-bezier(0.34, 1.38, 0.64, 1)';
+const EASE_SPRING_SOFT = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 export function prefersReducedMotion() {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -461,4 +461,107 @@ export function bindSubtleSpotlight(containerEl, glowEl) {
         containerEl.removeEventListener('pointermove', onPointerMove);
         containerEl.removeEventListener('pointerleave', onPointerLeave);
     };
+}
+
+/**
+ * Entrada sutil de cambio de módulo (170ms estilo Linear/Stripe) sin desmontar estado.
+ */
+export function animatePageEnter(el, options = {}) {
+    if (!puedeAnimar(el)) {
+        return null;
+    }
+
+    const { distance = 6, duration = 175 } = options;
+
+    return el.animate(
+        [
+            { opacity: 0.72, transform: `translate3d(0, ${distance}px, 0)` },
+            { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+        ],
+        {
+            duration,
+            easing: EASE_OUT_EXPO,
+        }
+    );
+}
+
+/**
+ * Destello breve de una sola pasada sobre una fila o tarjeta recién creada/actualizada.
+ */
+export function animateRowFlash(el, tone = 'success') {
+    if (!puedeAnimar(el)) {
+        return null;
+    }
+
+    const color =
+        tone === 'info'
+            ? 'rgba(0, 159, 227, 0.16)'
+            : tone === 'danger'
+              ? 'rgba(244, 63, 94, 0.16)'
+              : 'rgba(16, 185, 129, 0.18)';
+
+    return el.animate(
+        [{ backgroundColor: color }, { backgroundColor: 'transparent' }],
+        {
+            duration: 900,
+            easing: EASE_OUT_EXPO,
+        }
+    );
+}
+
+/**
+ * Cambio de tema claro/oscuro con onda circular expansiva (View Transitions API)
+ * que nace desde las coordenadas exactas del botón pulsado.
+ * Respeta `prefers-reduced-motion` y hace fallback limpio en navegadores sin soporte.
+ */
+export function animateThemeToggle(event, applyTheme) {
+    if (
+        typeof document === 'undefined' ||
+        typeof document.startViewTransition !== 'function' ||
+        prefersReducedMotion()
+    ) {
+        applyTheme();
+        return;
+    }
+
+    let x = window.innerWidth - 48;
+    let y = 32;
+    const target = event?.currentTarget;
+    if (target && typeof target.getBoundingClientRect === 'function') {
+        const rect = target.getBoundingClientRect();
+        x = rect.left + rect.width / 2;
+        y = rect.top + rect.height / 2;
+    } else if (typeof event?.clientX === 'number' && typeof event?.clientY === 'number') {
+        x = event.clientX;
+        y = event.clientY;
+    }
+
+    const maxRadius = Math.hypot(
+        Math.max(x, window.innerWidth - x),
+        Math.max(y, window.innerHeight - y)
+    );
+
+    const transition = document.startViewTransition(() => {
+        applyTheme();
+    });
+
+    transition.ready
+        .then(() => {
+            document.documentElement.animate(
+                {
+                    clipPath: [
+                        `circle(0px at ${x}px ${y}px)`,
+                        `circle(${maxRadius}px at ${x}px ${y}px)`,
+                    ],
+                },
+                {
+                    duration: 420,
+                    easing: EASE_SPRING_SOFT,
+                    pseudoElement: '::view-transition-new(root)',
+                }
+            );
+        })
+        .catch(() => {
+            // Ignorar si la transición fue interrumpida por otra navegación
+        });
 }

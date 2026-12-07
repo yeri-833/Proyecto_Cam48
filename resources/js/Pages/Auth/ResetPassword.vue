@@ -1,6 +1,7 @@
 <script setup>
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { onMounted, onUnmounted, ref } from 'vue';
+import ActionButton from '@/Components/ActionButton.vue';
 import AlertCenter from '@/Components/AlertCenter.vue';
 import AppIcon from '@/Components/AppIcon.vue';
 import ApplicationLogo from '@/Components/ApplicationLogo.vue';
@@ -55,7 +56,7 @@ const enviar = () => {
 </script>
 
 <template>
-    <div class="min-h-screen bg-[#FFF8F5] dark:bg-[#15100D] text-[#231A14] dark:text-[#F5EFE4] flex items-center justify-center p-6">
+    <div class="min-h-screen bg-slate-50 dark:bg-[#0b0f19] text-slate-800 dark:text-slate-100 flex items-center justify-center p-6">
         <Head title="Restablecer contraseña" />
 
         <AlertCenter position="bottom-right" />
@@ -126,16 +127,21 @@ const enviar = () => {
                         />
                     </div>
 
-                    <button type="submit" :disabled="form.processing" class="btn-premium w-full">
-                        {{ form.processing ? 'Actualizando...' : 'Guardar nueva contraseña' }}
-                    </button>
+                    <ActionButton
+                        type="submit"
+                        :loading="form.processing"
+                        loading-text="Actualizando..."
+                        class="w-full"
+                    >
+                        Guardar nueva contraseña
+                    </ActionButton>
                 </form>
 
                 <div class="pt-2 border-t border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-center">
-                    <Link href="/login" class="inline-flex items-center min-h-[44px] text-xs font-semibold text-primary hover:underline">
+                    <Link href="/login" class="inline-flex items-center min-h-[44px] text-xs font-semibold text-[#006894] dark:text-sky-400 hover:underline">
                         ← Volver al inicio de sesión
                     </Link>
-                    <Link href="/privacidad" class="inline-flex items-center gap-1 min-h-[44px] text-xs font-semibold text-[#59413D] dark:text-[#CBBAB2] hover:text-[#962315] dark:hover:text-[#FFDAD4] hover:underline">
+                    <Link href="/privacidad" class="inline-flex items-center gap-1 min-h-[44px] text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-[#006894] dark:hover:text-sky-300 hover:underline">
                         <AppIcon name="shield" size="w-3.5 h-3.5" />
                         <span>Políticas de Privacidad</span>
                     </Link>

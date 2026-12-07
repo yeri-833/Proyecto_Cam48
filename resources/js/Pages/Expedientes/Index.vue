@@ -1,9 +1,15 @@
 <script setup>
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { ref, watch } from 'vue';
+import { onUnmounted, ref, watch } from 'vue';
 import AppIcon from '@/Components/AppIcon.vue';
+import BeadDownloadButton from '@/Components/BeadDownloadButton.vue';
+import DocumentPreviewModal from '@/Components/DocumentPreviewModal.vue';
+import InlineConfirm from '@/Components/InlineConfirm.vue';
 import Pagination from '@/Components/Pagination.vue';
+import SkeletonLoader from '@/Components/SkeletonLoader.vue';
+import UploadPillV2 from '@/Components/UploadPillV2.vue';
 import AppShell from '@/Layouts/AppShell.vue';
+import { animateShakeError } from '@/utils/motionEngine';
 
 const props = defineProps({
     archivos: {
@@ -21,10 +27,20 @@ const props = defineProps({
 });
 
 const busqueda = ref(props.filtros?.busqueda ?? '');
-const archivoInput = ref(null);
-const arrastrandoArchivo = ref(false);
+const formCardRef = ref(null);
 const confirmandoEliminarId = ref(null);
+const eliminandoId = ref(null);
+const cargandoLista = ref(false);
+const subidaExito = ref(false);
+const visorAbierto = ref(false);
+const visorIndice = ref(0);
 let debounce = null;
+let timerSubidaExito = null;
+
+const abrirVistaPrevia = (indice) => {
+    visorIndice.value = indice;
+    visorAbierto.value = true;
+};
 
 watch(busqueda, (valor) => {
     if (debounce) clearTimeout(debounce);
@@ -33,8 +49,19 @@ watch(busqueda, (valor) => {
             preserveState: true,
             preserveScroll: true,
             replace: true,
+            onStart: () => {
+                cargandoLista.value = true;
+            },
+            onFinish: () => {
+                cargandoLista.value = false;
+            },
         });
     }, 280);
+});
+
+onUnmounted(() => {
+    if (debounce) clearTimeout(debounce);
+    if (timerSubidaExito) clearTimeout(timerSubidaExito);
 });
 
 const form = useForm({
@@ -42,60 +69,43 @@ const form = useForm({
     archivo: null,
 });
 
-const asignarArchivo = (file) => {
-    form.archivo = file || null;
-};
-
-const onArchivoChange = (event) => {
-    const files = event.target?.files;
-    asignarArchivo(files && files.length > 0 ? files[0] : null);
-};
-
-const onDropArchivo = (event) => {
-    arrastrandoArchivo.value = false;
-    const files = event.dataTransfer?.files;
-    if (files && files.length > 0) {
-        asignarArchivo(files[0]);
-    }
-};
-
-const limpiarArchivoSeleccionado = () => {
-    form.archivo = null;
-    if (archivoInput.value) {
-        archivoInput.value.value = '';
-    }
-};
-
-const formatearBytes = (bytes) => {
-    if (!bytes || bytes <= 0) return '0 KB';
-    if (bytes >= 1024 * 1024) {
-        return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-    }
-    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-};
-
 const tipoDocumento = (nombre) => {
     const ext = String(nombre || '').split('.').pop()?.toLowerCase() || '';
     if (ext === 'pdf') return { label: 'PDF', clase: 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-200/80 dark:border-rose-500/30' };
-    if (['jpg', 'jpeg', 'png', 'webp'].includes(ext)) return { label: 'IMG', clase: 'bg-[#E6F8F7] dark:bg-[#006A6A]/25 text-[#004F50] dark:text-[#9FF1F0] border-[#8CDDDD]/80 dark:border-[#67B8B8]/30' };
+    if (['jpg', 'jpeg', 'png', 'webp'].includes(ext)) return { label: 'IMG', clase: 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-200/80 dark:border-sky-500/30' };
     if (['doc', 'docx'].includes(ext)) return { label: 'DOC', clase: 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200/80 dark:border-indigo-500/30' };
     return { label: 'ARC', clase: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10' };
 };
 
 const subirDocumento = () => {
+    if (!form.matricula || !form.archivo || form.processing) return;
     form.post('/expedientes', {
         forceFormData: true,
         preserveScroll: true,
         onSuccess: () => {
-            form.reset();
-            limpiarArchivoSeleccionado();
+            subidaExito.value = true;
+            if (timerSubidaExito) clearTimeout(timerSubidaExito);
+            timerSubidaExito = setTimeout(() => {
+                form.archivo = null;
+                subidaExito.value = false;
+                timerSubidaExito = null;
+            }, 2200);
+        },
+        onError: () => {
+            animateShakeError(formCardRef.value);
         },
     });
 };
 
 const confirmarEliminar = (id) => {
     confirmandoEliminarId.value = null;
-    router.delete(`/expedientes/${id}`, { preserveScroll: true });
+    eliminandoId.value = id;
+    router.delete(`/expedientes/${id}`, {
+        preserveScroll: true,
+        onFinish: () => {
+            eliminandoId.value = null;
+        },
+    });
 };
 </script>
 
@@ -106,8 +116,8 @@ const confirmarEliminar = (id) => {
         <AppShell>
             <div class="p-4 sm:p-6 md:p-8 max-w-7xl mx-auto space-y-6">
                 <div>
-                    <h1 class="font-display font-black text-2xl sm:text-3xl text-slate-900 dark:text-white tracking-tight text-balance">
-                        Expedientes <span class="text-gradient-primary">Privados</span>
+                    <h1 class="font-display font-semibold text-xl sm:text-2xl text-slate-900 dark:text-white tracking-tight text-balance">
+                        Expedientes Privados
                     </h1>
                     <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1">
                         Bóveda privada exclusiva de Dirección con acceso protegido y registro de auditoría.
@@ -115,8 +125,8 @@ const confirmarEliminar = (id) => {
                 </div>
 
                 <!-- Formulario de carga con zona arrastrar y soltar -->
-                <section class="premium-card-static p-5 sm:p-6">
-                    <h2 class="font-display font-black text-base text-slate-900 dark:text-white mb-4">
+                <section ref="formCardRef" class="premium-card-static p-5 sm:p-6">
+                    <h2 class="font-display font-semibold text-base text-slate-900 dark:text-white mb-4">
                         Resguardar nuevo documento
                     </h2>
                     <form class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end" @submit.prevent="subirDocumento">
@@ -131,62 +141,19 @@ const confirmarEliminar = (id) => {
                             <p v-if="form.errors.matricula" class="field-error">{{ form.errors.matricula }}</p>
                         </div>
 
-                        <div class="lg:col-span-6">
+                        <div class="lg:col-span-8">
                             <label for="exp-file" class="field-label">Documento (PDF, JPG, PNG, Word · máx. 10 MB) *</label>
-                            <div
-                                class="rounded-2xl border-2 border-dashed px-4 py-3 transition-colors"
-                                :class="
-                                    arrastrandoArchivo
-                                        ? 'border-[#006A6A] bg-[#E6F8F7] dark:bg-[#006A6A]/20'
-                                        : 'border-[#E0BFB9] dark:border-white/15 bg-[#F5EFE4]/60 dark:bg-[#2B211B]/50'
-                                "
-                                @dragover.prevent="arrastrandoArchivo = true"
-                                @dragleave.prevent="arrastrandoArchivo = false"
-                                @drop.prevent="onDropArchivo"
-                            >
-                                <input
-                                    id="exp-file"
-                                    ref="archivoInput"
-                                    type="file"
-                                    accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx"
-                                    class="sr-only"
-                                    @change="onArchivoChange"
-                                />
-                                <div v-if="!form.archivo" class="flex flex-wrap items-center justify-between gap-2 text-xs">
-                                    <span class="text-slate-600 dark:text-slate-300">
-                                        Arrastra un archivo aquí o selecciona desde tu equipo
-                                    </span>
-                                    <label for="exp-file" class="btn-ghost min-h-[36px] px-3 py-1.5 text-xs cursor-pointer">
-                                        Elegir archivo
-                                    </label>
-                                </div>
-                                <div v-else class="flex items-center justify-between gap-3 text-xs">
-                                    <div class="min-w-0">
-                                        <p class="font-bold text-slate-900 dark:text-white truncate">{{ form.archivo.name }}</p>
-                                        <p class="text-[11px] text-slate-500 tabular-nums">{{ formatearBytes(form.archivo.size) }}</p>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
-                                        aria-label="Quitar archivo seleccionado"
-                                        @click="limpiarArchivoSeleccionado"
-                                    >
-                                        <AppIcon name="x" size="w-4 h-4" />
-                                    </button>
-                                </div>
-                            </div>
+                            <UploadPillV2
+                                v-model="form.archivo"
+                                input-id="exp-file"
+                                :uploading="form.processing"
+                                :progress="form.progress?.percentage ?? 0"
+                                :uploaded="subidaExito"
+                                :can-upload="Boolean(form.matricula)"
+                                :auto-upload-on-drop="true"
+                                @upload="subirDocumento"
+                            />
                             <p v-if="form.errors.archivo" class="field-error">{{ form.errors.archivo }}</p>
-                        </div>
-
-                        <div class="lg:col-span-2">
-                            <button
-                                type="submit"
-                                :disabled="form.processing || !form.matricula || !form.archivo"
-                                class="btn-premium w-full"
-                            >
-                                <AppIcon name="folder" size="w-4 h-4" />
-                                <span>{{ form.processing ? 'Subiendo...' : 'Subir' }}</span>
-                            </button>
                         </div>
                     </form>
                 </section>
@@ -218,10 +185,13 @@ const confirmarEliminar = (id) => {
                         </div>
                     </div>
 
+                    <SkeletonLoader :show="cargandoLista" variant="list" :rows="3" :delay-ms="150" />
+
                     <div v-auto-animate class="divide-y divide-slate-200/70 dark:divide-white/[0.06]">
                         <article
-                            v-for="doc in archivos.data"
+                            v-for="(doc, idx) in archivos.data"
                             :key="doc.id"
+                            :class="eliminandoId === doc.id ? 'row-deleting' : ''"
                             class="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
                         >
                             <div class="flex items-start gap-3.5 min-w-0">
@@ -236,7 +206,7 @@ const confirmarEliminar = (id) => {
                                     <div class="flex flex-wrap items-center gap-2">
                                         <button
                                             type="button"
-                                            class="font-mono text-xs font-bold text-[#006A6A] dark:text-[#9FF1F0] hover:underline cursor-pointer"
+                                            class="font-mono text-xs font-bold text-sky-700 dark:text-sky-400 hover:underline cursor-pointer"
                                             title="Filtrar documentos de este alumno"
                                             @click="busqueda = doc.matricula"
                                         >
@@ -254,43 +224,39 @@ const confirmarEliminar = (id) => {
                             </div>
 
                             <div class="flex flex-wrap items-center gap-2 shrink-0">
-                                <template v-if="confirmandoEliminarId === doc.id">
-                                    <span class="text-xs font-bold text-rose-600 dark:text-rose-400 mr-1">¿Eliminar?</span>
+                                <template v-if="confirmandoEliminarId !== doc.id && eliminandoId !== doc.id">
                                     <button
                                         type="button"
-                                        class="btn-danger text-xs min-h-[38px] px-3 py-1.5"
-                                        @click="confirmarEliminar(doc.id)"
+                                        class="btn-secondary text-xs min-h-[40px] py-1.5 cursor-pointer"
+                                        @click="abrirVistaPrevia(idx)"
                                     >
-                                        Confirmar
-                                    </button>
-                                    <button
-                                        type="button"
-                                        class="btn-ghost text-xs min-h-[38px] px-3 py-1.5"
-                                        @click="confirmandoEliminarId = null"
-                                    >
-                                        Cancelar
-                                    </button>
-                                </template>
-
-                                <template v-else>
-                                    <a :href="doc.ver_url" target="_blank" rel="noopener" class="btn-secondary text-xs min-h-[40px] py-1.5">
                                         <AppIcon name="eye" size="w-3.5 h-3.5" />
                                         <span>Ver</span>
-                                    </a>
-                                    <a :href="doc.descargar_url" class="btn-premium text-xs min-h-[40px] py-1.5">
-                                        <AppIcon name="download" size="w-3.5 h-3.5" />
-                                        <span>Descargar</span>
-                                    </a>
-                                    <button
-                                        type="button"
-                                        class="btn-icon text-rose-500 hover:text-rose-600"
-                                        aria-label="Eliminar documento"
-                                        title="Eliminar documento"
-                                        @click="confirmandoEliminarId = doc.id"
-                                    >
-                                        <AppIcon name="trash" size="w-4 h-4" />
                                     </button>
+                                    <BeadDownloadButton
+                                        :href="doc.descargar_url"
+                                        :filename="doc.nombre_original"
+                                        label="Descargar"
+                                        done-label="Descargado"
+                                        accent="sky"
+                                        size="sm"
+                                    />
                                 </template>
+
+                                <InlineConfirm
+                                    :confirming="confirmandoEliminarId === doc.id"
+                                    :loading="eliminandoId === doc.id"
+                                    prompt="¿Eliminar?"
+                                    confirm-label="Confirmar"
+                                    cancel-label="Cancelar"
+                                    loading-label="Eliminando..."
+                                    trigger-icon="trash"
+                                    trigger-label="Eliminar documento"
+                                    trigger-title="Eliminar documento"
+                                    @request="confirmandoEliminarId = doc.id"
+                                    @confirm="confirmarEliminar(doc.id)"
+                                    @cancel="confirmandoEliminarId = null"
+                                />
                             </div>
                         </article>
 
@@ -310,5 +276,12 @@ const confirmarEliminar = (id) => {
                 </section>
             </div>
         </AppShell>
+
+        <DocumentPreviewModal
+            :show="visorAbierto"
+            :documents="archivos.data"
+            v-model:active-index="visorIndice"
+            @close="visorAbierto = false"
+        />
     </div>
 </template>

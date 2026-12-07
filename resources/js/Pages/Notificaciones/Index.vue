@@ -1,10 +1,13 @@
 <script setup>
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { computed, onUnmounted, ref } from 'vue';
+import ActionButton from '@/Components/ActionButton.vue';
 import AppIcon from '@/Components/AppIcon.vue';
 import Pagination from '@/Components/Pagination.vue';
+import SkeletonLoader from '@/Components/SkeletonLoader.vue';
 import { useCountUp } from '@/composables/useCountUp';
 import AppShell from '@/Layouts/AppShell.vue';
+import { animateShakeError } from '@/utils/motionEngine';
 
 const props = defineProps({
     canales: {
@@ -72,10 +75,35 @@ const aplicarPlantilla = (plantilla) => {
     form.mensaje = plantilla.mensaje;
 };
 
+const formCardRef = ref(null);
+const cargandoBandeja = ref(false);
+const procesandoCola = ref(false);
+const colaExito = ref(false);
+const avisoExito = ref(false);
+const resolviendoCanal = ref(''); // `${canalId}:${decision}`
+let timerCola = null;
+let timerAviso = null;
+
+onUnmounted(() => {
+    if (timerCola) clearTimeout(timerCola);
+    if (timerAviso) clearTimeout(timerAviso);
+});
+
 const enviarAviso = () => {
     form.post('/notificaciones', {
         preserveScroll: true,
-        onSuccess: () => form.reset('titulo', 'mensaje'),
+        onSuccess: () => {
+            form.reset('titulo', 'mensaje');
+            avisoExito.value = true;
+            if (timerAviso) clearTimeout(timerAviso);
+            timerAviso = setTimeout(() => {
+                avisoExito.value = false;
+                timerAviso = null;
+            }, 1200);
+        },
+        onError: () => {
+            animateShakeError(formCardRef.value);
+        },
     });
 };
 
@@ -84,15 +112,51 @@ const filtrar = (estado) => {
         preserveState: true,
         preserveScroll: true,
         replace: true,
+        onStart: () => {
+            cargandoBandeja.value = true;
+        },
+        onFinish: () => {
+            cargandoBandeja.value = false;
+        },
     });
 };
 
 const resolver = (canalId, decision) => {
-    router.post(`/notificaciones/canales/${canalId}/resolver`, { decision }, { preserveScroll: true });
+    if (resolviendoCanal.value) return;
+    resolviendoCanal.value = `${canalId}:${decision}`;
+    router.post(
+        `/notificaciones/canales/${canalId}/resolver`,
+        { decision },
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                resolviendoCanal.value = '';
+            },
+        }
+    );
 };
 
 const procesarPendientes = () => {
-    router.post('/notificaciones/procesar-pendientes', {}, { preserveScroll: true });
+    if (procesandoCola.value) return;
+    procesandoCola.value = true;
+    router.post(
+        '/notificaciones/procesar-pendientes',
+        {},
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                colaExito.value = true;
+                if (timerCola) clearTimeout(timerCola);
+                timerCola = setTimeout(() => {
+                    colaExito.value = false;
+                    timerCola = null;
+                }, 1200);
+            },
+            onFinish: () => {
+                procesandoCola.value = false;
+            },
+        }
+    );
 };
 
 const etiquetaEstado = (estado) => {
@@ -120,23 +184,26 @@ const conteoEstado = (estado) => {
             <div class="p-4 sm:p-6 md:p-8 max-w-7xl mx-auto space-y-6">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
-                        <h1 class="font-display font-black text-2xl sm:text-3xl text-slate-900 dark:text-white tracking-tight text-balance">
-                            Bandeja de <span class="text-gradient-primary">Notificaciones</span>
+                        <h1 class="font-display font-semibold text-xl sm:text-2xl text-slate-900 dark:text-white tracking-tight text-balance">
+                            Bandeja de Notificaciones
                         </h1>
                         <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
                             Envía avisos a tutores, procesa la cola local y resuelve entregas que requieren confirmación humana.
                         </p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-                        <button
+                        <ActionButton
                             v-if="resumen.pendiente > 0"
-                            type="button"
-                            class="btn-premium text-xs"
+                            size="sm"
+                            :loading="procesandoCola"
+                            :success="colaExito"
+                            loading-text="Procesando..."
+                            success-text="Procesados"
                             @click="procesarPendientes"
                         >
                             <AppIcon name="send" size="w-4 h-4" />
                             <span>Procesar pendientes ({{ resumen.pendiente }})</span>
-                        </button>
+                        </ActionButton>
                         <span v-if="modoSimulado" class="badge badge-amber">
                             Modo simulado local (sin envíos reales)
                         </span>
@@ -148,12 +215,12 @@ const conteoEstado = (estado) => {
                     <button
                         type="button"
                         class="premium-card-static p-4 text-left transition-[border-color,transform] active:scale-[0.99] cursor-pointer"
-                        :class="estadoFiltro === 'pendiente' ? 'ring-2 ring-[#006A6A]/40 border-[#1F7A7A] dark:border-[#67B8B8]/60' : 'hover:border-[#67B8B8] dark:hover:border-[#67B8B8]/40'"
+                        :class="estadoFiltro === 'pendiente' ? 'ring-2 ring-sky-500/40 border-sky-400 dark:border-sky-500/60' : 'hover:border-sky-300 dark:hover:border-sky-500/40'"
                         @click="filtrar(estadoFiltro === 'pendiente' ? 'todos' : 'pendiente')"
                     >
-                        <p class="text-[11px] font-bold uppercase tracking-wider text-[#59413D] dark:text-[#CBBAB2]">Pendientes</p>
-                        <p class="font-display font-black text-2xl sm:text-3xl text-[#006A6A] dark:text-[#9FF1F0] tabular-nums mt-1">{{ pendientesAnimado }}</p>
-                        <p class="text-[11px] text-[#59413D] dark:text-[#CBBAB2] mt-1">Listas para procesar</p>
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pendientes</p>
+                        <p class="font-display font-black text-2xl sm:text-3xl text-sky-600 dark:text-sky-400 tabular-nums mt-1">{{ pendientesAnimado }}</p>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Listas para procesar</p>
                     </button>
 
                     <button
@@ -191,7 +258,7 @@ const conteoEstado = (estado) => {
                 </div>
 
                 <!-- Encolar aviso con plantillas rápidas -->
-                <section class="premium-card-static p-5 sm:p-6 space-y-4">
+                <section ref="formCardRef" class="premium-card-static p-5 sm:p-6 space-y-4">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <h2 class="font-display font-black text-base text-slate-900 dark:text-white">
                             Registrar aviso en bandeja de salida
@@ -202,7 +269,7 @@ const conteoEstado = (estado) => {
                                 v-for="p in plantillasRapidas"
                                 :key="p.etiqueta"
                                 type="button"
-                                class="px-2.5 py-1 rounded-lg bg-[#F5EFE4] hover:bg-[#E6F8F7] dark:bg-[#2B211B] dark:hover:bg-[#006A6A]/25 border border-[#E0BFB9]/80 dark:border-white/10 text-[11px] font-bold text-[#231A14] dark:text-[#F5EFE4] cursor-pointer transition-colors"
+                                class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-sky-500/15 border border-slate-200/80 dark:border-white/10 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer transition-colors"
                                 @click="aplicarPlantilla(p)"
                             >
                                 {{ p.etiqueta }}
@@ -251,10 +318,17 @@ const conteoEstado = (estado) => {
                         </div>
 
                         <div class="md:col-span-3 flex items-end">
-                            <button type="submit" :disabled="form.processing" class="btn-premium w-full">
+                            <ActionButton
+                                type="submit"
+                                :loading="form.processing"
+                                :success="avisoExito"
+                                loading-text="Registrando..."
+                                success-text="Registrado"
+                                class="w-full"
+                            >
                                 <AppIcon name="send" size="w-4 h-4" />
-                                <span>{{ form.processing ? 'Registrando...' : 'Registrar aviso' }}</span>
-                            </button>
+                                <span>Registrar aviso</span>
+                            </ActionButton>
                         </div>
                     </form>
                 </section>
@@ -275,6 +349,8 @@ const conteoEstado = (estado) => {
                         </button>
                     </div>
 
+                    <SkeletonLoader :show="cargandoBandeja" variant="list" :rows="3" :delay-ms="150" />
+
                     <div v-auto-animate class="divide-y divide-slate-200/70 dark:divide-white/[0.06]">
                         <article v-for="c in canales.data" :key="c.id" class="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                             <div class="space-y-1.5 min-w-0">
@@ -294,22 +370,27 @@ const conteoEstado = (estado) => {
                             </div>
 
                             <div v-if="c.estado === 'incierto_revision'" class="flex flex-wrap gap-2 shrink-0">
-                                <button
-                                    type="button"
-                                    class="btn-secondary text-xs min-h-[40px]"
+                                <ActionButton
+                                    variant="secondary"
+                                    size="sm"
+                                    :loading="resolviendoCanal === `${c.id}:confirmado_enviado`"
+                                    :disabled="Boolean(resolviendoCanal) && resolviendoCanal !== `${c.id}:confirmado_enviado`"
+                                    loading-text="Confirmando..."
                                     title="Marca la entrega como confirmada sin reenviar"
                                     @click="resolver(c.id, 'confirmado_enviado')"
                                 >
                                     Confirmar enviado
-                                </button>
-                                <button
-                                    type="button"
-                                    class="btn-premium text-xs min-h-[40px]"
+                                </ActionButton>
+                                <ActionButton
+                                    size="sm"
+                                    :loading="resolviendoCanal === `${c.id}:reintentar_manual`"
+                                    :disabled="Boolean(resolviendoCanal) && resolviendoCanal !== `${c.id}:reintentar_manual`"
+                                    loading-text="Reintentando..."
                                     title="Vuelve a poner el aviso en cola para reintentar"
                                     @click="resolver(c.id, 'reintentar_manual')"
                                 >
                                     Reintentar manual
-                                </button>
+                                </ActionButton>
                             </div>
                         </article>
 

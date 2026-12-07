@@ -3,6 +3,7 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import AppIcon from '@/Components/AppIcon.vue';
 import ApplicationLogo from '@/Components/ApplicationLogo.vue';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import { useCountUp } from '@/composables/useCountUp';
 import AppShell from '@/Layouts/AppShell.vue';
 import { playKioskTone } from '@/utils/kioskAudio';
@@ -74,6 +75,7 @@ const procesando = ref(false);
 const registrandoClave = ref('');
 const ultimoResultado = ref(null);
 const resultadoKey = ref(0);
+const segundosResetVisor = ref(0);
 const avisoCamara = ref('');
 const camaraActiva = ref(false);
 const iniciandoCamara = ref(false);
@@ -99,6 +101,7 @@ const filtroFeed = ref('todos'); // 'todos' | 'QR' | 'MANUAL'
 let html5QrCode = null;
 let intervaloReloj = null;
 let timeoutResetVisor = null;
+let intervaloCountdownVisor = null;
 let keydownBuffer = '';
 let keydownTimer = null;
 
@@ -227,17 +230,88 @@ const claseEstadoVisor = computed(() => {
 });
 
 const colorEsquinasVisor = computed(() => {
-    if (!ultimoResultado.value) return 'border-[#67B8B8]';
-    if (ultimoResultado.value.status === 'success') return 'border-[#9FF1F0]';
-    if (ultimoResultado.value.status === 'warning') return 'border-[#DEA02B]';
-    return 'border-[#FF8A77]';
+    if (!ultimoResultado.value) return 'border-sky-400';
+    if (ultimoResultado.value.status === 'success') return 'border-emerald-400';
+    if (ultimoResultado.value.status === 'warning') return 'border-amber-400';
+    return 'border-rose-400';
 });
 
 const tituloResultadoVisor = computed(() => {
     if (!ultimoResultado.value) return '';
-    if (ultimoResultado.value.status === 'success') return 'Acceso concedido';
+    if (ultimoResultado.value.status === 'success') return 'Acceso autorizado';
     if (ultimoResultado.value.status === 'warning') return 'Enfriamiento activo';
     return 'Acceso denegado';
+});
+
+const etiquetaEstadoLector = computed(() => {
+    if (ultimoResultado.value) {
+        if (ultimoResultado.value.status === 'success') return 'Acceso registrado';
+        if (ultimoResultado.value.status === 'warning') return 'Enfriamiento activo';
+        return 'Lectura rechazada';
+    }
+    if (procesando.value) return 'Validando credencial...';
+    return usbEnfocado.value ? 'Lector listo' : 'Toca aquí para enfocar';
+});
+
+const codigoErrorFormateado = computed(() => {
+    const raw = String(ultimoResultado.value?.codigo || 'qr_invalido')
+        .toUpperCase()
+        .replace(/[^A-Z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
+    return raw.startsWith('ERR-') ? raw : `ERR-${raw || 'QR-403'}`;
+});
+
+const ambientGlowStyle = computed(() => {
+    if (!ultimoResultado.value) {
+        return {
+            background:
+                'radial-gradient(ellipse 60% 55% at 50% 35%, rgba(14, 165, 233, 0.28), transparent 72%)',
+        };
+    }
+    if (ultimoResultado.value.status === 'success') {
+        return {
+            background:
+                'radial-gradient(ellipse 65% 55% at 50% 35%, rgba(16, 185, 129, 0.38), transparent 72%)',
+        };
+    }
+    if (ultimoResultado.value.status === 'warning') {
+        return {
+            background:
+                'radial-gradient(ellipse 65% 55% at 50% 35%, rgba(245, 158, 11, 0.34), transparent 72%)',
+        };
+    }
+    return {
+        background:
+            'radial-gradient(ellipse 65% 55% at 50% 35%, rgba(244, 63, 94, 0.36), transparent 72%)',
+    };
+});
+
+const flashWaveStyle = computed(() => {
+    if (!ultimoResultado.value) return {};
+    if (ultimoResultado.value.status === 'success') {
+        return {
+            background: 'radial-gradient(circle at 50% 50%, rgba(16, 185, 129, 0.35), transparent 68%)',
+        };
+    }
+    if (ultimoResultado.value.status === 'warning') {
+        return {
+            background: 'radial-gradient(circle at 50% 50%, rgba(245, 158, 11, 0.32), transparent 68%)',
+        };
+    }
+    return {
+        background: 'radial-gradient(circle at 50% 50%, rgba(244, 63, 94, 0.34), transparent 68%)',
+    };
+});
+
+const ringAvatarResultado = computed(() => {
+    if (!ultimoResultado.value) return 'border-white/20';
+    if (ultimoResultado.value.status === 'success') {
+        return 'border-emerald-400/80 ring-4 ring-emerald-500/20';
+    }
+    if (ultimoResultado.value.status === 'warning') {
+        return 'border-amber-400/80 ring-4 ring-amber-500/20';
+    }
+    return 'border-rose-400/80 ring-4 ring-rose-500/20';
 });
 
 const actualizarReloj = () => {
@@ -332,6 +406,11 @@ const limpiarResultadoVisor = () => {
         clearTimeout(timeoutResetVisor);
         timeoutResetVisor = null;
     }
+    if (intervaloCountdownVisor) {
+        clearInterval(intervaloCountdownVisor);
+        intervaloCountdownVisor = null;
+    }
+    segundosResetVisor.value = 0;
     ultimoResultado.value = null;
     enfocarLectorUsb();
 };
@@ -340,15 +419,34 @@ const mostrarResultado = (payload) => {
     if (timeoutResetVisor) {
         clearTimeout(timeoutResetVisor);
     }
+    if (intervaloCountdownVisor) {
+        clearInterval(intervaloCountdownVisor);
+        intervaloCountdownVisor = null;
+    }
     resultadoKey.value += 1;
     ultimoResultado.value = payload;
+    segundosResetVisor.value = 4;
     reproducirTono(payload.status);
 
+    intervaloCountdownVisor = setInterval(() => {
+        if (segundosResetVisor.value > 1) {
+            segundosResetVisor.value -= 1;
+        } else if (intervaloCountdownVisor) {
+            clearInterval(intervaloCountdownVisor);
+            intervaloCountdownVisor = null;
+        }
+    }, 1000);
+
     timeoutResetVisor = setTimeout(() => {
+        if (intervaloCountdownVisor) {
+            clearInterval(intervaloCountdownVisor);
+            intervaloCountdownVisor = null;
+        }
+        segundosResetVisor.value = 0;
         ultimoResultado.value = null;
         timeoutResetVisor = null;
         enfocarLectorUsb();
-    }, 2900);
+    }, 3900);
 };
 
 // Captura global de respaldo para lectores USB HID aunque el foco no esté en el input oculto
@@ -506,10 +604,24 @@ const togglePantallaCompleta = () => {
     }
 };
 
-const cerrarSesionOperador = () => {
+const modalCerrarSesion = ref(false);
+const cerrandoSesionOperador = ref(false);
+
+const solicitarCerrarSesionOperador = () => {
     if (props.kioscoBloqueado) return;
+    modalCerrarSesion.value = true;
+};
+
+const confirmarCerrarSesionOperador = () => {
+    if (props.kioscoBloqueado || cerrandoSesionOperador.value) return;
+    cerrandoSesionOperador.value = true;
     detenerCamara();
-    router.post('/logout');
+    router.post('/logout', {}, {
+        onFinish: () => {
+            cerrandoSesionOperador.value = false;
+            modalCerrarSesion.value = false;
+        },
+    });
 };
 
 onMounted(() => {
@@ -536,6 +648,10 @@ onUnmounted(() => {
     if (timeoutResetVisor) {
         clearTimeout(timeoutResetVisor);
         timeoutResetVisor = null;
+    }
+    if (intervaloCountdownVisor) {
+        clearInterval(intervaloCountdownVisor);
+        intervaloCountdownVisor = null;
     }
     if (keydownTimer) {
         clearTimeout(keydownTimer);
@@ -757,389 +873,718 @@ const desbloquear = () => {
 
         <!-- ====================================================================== -->
         <!-- VISTA 1: TERMINAL EXCLUSIVA A PANTALLA COMPLETA (OPERADOR / BLOQUEADO) -->
-        <!-- Sin menú lateral de Admin ni Secretaría, cero captura manual           -->
+        <!-- Arquitectura 12 columnas estilo Material Dark · Cero captura manual    -->
         <!-- ====================================================================== -->
         <div
             v-if="usarTerminalExclusiva"
-            class="min-h-screen bg-[#15100D] text-[#FFF8F5] font-sans flex flex-col relative overflow-x-hidden"
+            class="min-h-screen bg-[#101418] text-[#DFE3E8] font-sans flex flex-col justify-between relative overflow-x-hidden antialiased selection:bg-[#93CCFF] selection:text-[#003351]"
             data-kiosco-layout="operador-terminal"
         >
-            <!-- Cabecera dedicada de terminal -->
-            <header class="bg-[#1D1612]/95 border-b border-white/[0.08] px-4 sm:px-6 md:px-10 py-3.5 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30">
-                <div class="flex items-center gap-3 sm:gap-4 min-w-0">
-                    <ApplicationLogo
-                        variant="horizontal"
-                        force-theme="dark"
-                        size="h-9 sm:h-11"
-                        alt="CAM #48 Tonalpouhqui"
-                    />
-                    <div class="hidden md:block h-6 w-px bg-white/15"></div>
-                    <div class="hidden md:flex flex-col">
-                        <span class="text-[11px] font-black uppercase tracking-[0.18em] text-[#9FF1F0] leading-none">
-                            Terminal de Puerta · Solo QR
-                        </span>
-                        <span v-if="usuario" class="text-xs text-[#DDD0C7] font-semibold mt-1">
-                            {{ usuario.name }} · {{ usuario.role }}
-                        </span>
-                    </div>
-                </div>
+            <!-- Resplandor ambiental sutil reactivo al resultado del escaneo -->
+            <div class="kiosk-ambient-glow !opacity-30" :style="ambientGlowStyle" aria-hidden="true"></div>
 
-                <div class="flex flex-wrap items-center gap-2">
-                    <!-- Solo modos automáticos: Lector USB y Cámara Web -->
-                    <div class="inline-flex p-1 rounded-xl bg-[#2B211B] border border-white/10 text-xs font-bold">
-                        <button
-                            type="button"
-                            class="min-h-[40px] px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                            :class="modoLectura === 'USB' ? 'bg-[#006A6A] text-white shadow-sm' : 'text-[#DDD0C7] hover:text-white'"
-                            @click="cambiarModoLectura('USB')"
-                        >
-                            <AppIcon name="barcode" size="w-3.5 h-3.5" />
-                            <span>Lector USB</span>
-                        </button>
-                        <button
-                            type="button"
-                            class="min-h-[40px] px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                            :class="modoLectura === 'CAMARA' ? 'bg-[#006A6A] text-white shadow-sm' : 'text-[#DDD0C7] hover:text-white'"
-                            @click="cambiarModoLectura('CAMARA')"
-                        >
-                            <AppIcon name="camera" size="w-3.5 h-3.5" />
-                            <span>Cámara Web</span>
-                        </button>
+            <!-- Cabecera dedicada de terminal (Superficie Container Low) -->
+            <header class="w-full border-b border-[#3F4850] bg-[#181C20]/95 backdrop-blur-md sticky top-0 z-30">
+                <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-4">
+                    <!-- Identidad institucional y operador -->
+                    <div class="flex items-center gap-3.5 min-w-0">
+                        <ApplicationLogo
+                            variant="isotipo"
+                            force-theme="dark"
+                            size="w-12 h-12"
+                            class="shrink-0 drop-shadow-[0_4px_12px_rgba(0,0,0,0.45)]"
+                            alt="Emblema CAM #48 Tonalpouhqui"
+                        />
+                        <div class="flex flex-col gap-0.5 min-w-0">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="font-display font-bold text-[15px] sm:text-base text-[#DFE3E8] tracking-tight leading-tight">
+                                    CAM #48 Tonalpouhqui
+                                </span>
+                                <span class="px-2.5 py-0.5 rounded-full bg-[#262A2F] border border-[#3F4850] text-[#93CCFF] text-[11px] font-semibold tracking-wide">
+                                    Terminal de Puerta · Solo QR
+                                </span>
+                            </div>
+                            <p class="text-xs sm:text-[13px] text-[#BFC7D2] truncate">
+                                Educación Especial<template v-if="usuario"> · {{ usuario.name }} · {{ usuario.role }}</template>
+                            </p>
+                        </div>
                     </div>
 
-                    <button
-                        type="button"
-                        class="min-w-[44px] min-h-[44px] rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-slate-200 flex items-center justify-center transition-colors cursor-pointer"
-                        :title="sonidoActivo ? 'Silenciar tonos' : 'Activar tonos'"
-                        :aria-label="sonidoActivo ? 'Silenciar tonos' : 'Activar tonos'"
-                        @click="toggleSonido"
-                    >
-                        <AppIcon :name="sonidoActivo ? 'volume-2' : 'volume-x'" size="w-4 h-4" />
-                    </button>
-
-                    <button
-                        type="button"
-                        class="min-w-[44px] min-h-[44px] rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-slate-200 flex items-center justify-center transition-colors cursor-pointer"
-                        title="Pantalla completa"
-                        aria-label="Pantalla completa"
-                        @click="togglePantallaCompleta"
-                    >
-                        <AppIcon name="expand" size="w-4 h-4" />
-                    </button>
-
-                    <template v-if="!kioscoBloqueado">
-                        <button
-                            type="button"
-                            class="min-h-[44px] px-3.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-amber-200 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                            @click="activarBloqueo"
+                    <!-- Controles de terminal y seguridad ECC -->
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <!-- Selector de modo (solo USB / Cámara) -->
+                        <div
+                            class="inline-flex items-center p-1 rounded-xl bg-[#1C2024] border border-[#3F4850] gap-1"
+                            role="group"
+                            aria-label="Modo de lectura"
                         >
-                            <AppIcon name="lock" size="w-4 h-4" />
-                            <span class="hidden sm:inline">Bloquear</span>
-                        </button>
+                            <button
+                                type="button"
+                                class="min-h-[40px] px-3.5 py-2 rounded-lg inline-flex items-center justify-center gap-2 text-xs sm:text-[13px] font-semibold transition-[background-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer"
+                                :class="
+                                    modoLectura === 'USB'
+                                        ? 'bg-[#93CCFF] text-[#003351] shadow-xs'
+                                        : 'bg-transparent text-[#BFC7D2] hover:bg-[#262A2F] hover:text-[#DFE3E8]'
+                                "
+                                @click="cambiarModoLectura('USB')"
+                            >
+                                <AppIcon name="barcode" size="w-4 h-4" />
+                                <span>Lector USB</span>
+                            </button>
+                            <button
+                                type="button"
+                                class="min-h-[40px] px-3.5 py-2 rounded-lg inline-flex items-center justify-center gap-2 text-xs sm:text-[13px] font-semibold transition-[background-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer"
+                                :class="
+                                    modoLectura === 'CAMARA'
+                                        ? 'bg-[#93CCFF] text-[#003351] shadow-xs'
+                                        : 'bg-transparent text-[#BFC7D2] hover:bg-[#262A2F] hover:text-[#DFE3E8]'
+                                "
+                                @click="cambiarModoLectura('CAMARA')"
+                            >
+                                <AppIcon name="camera" size="w-4 h-4" />
+                                <span>Cámara Web</span>
+                            </button>
+                        </div>
 
-                        <button
-                            type="button"
-                            class="min-h-[44px] px-3.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-rose-200 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                            @click="cerrarSesionOperador"
-                        >
-                            <AppIcon name="power" size="w-4 h-4" />
-                            <span class="hidden sm:inline">Cerrar Sesión</span>
-                        </button>
-                    </template>
+                        <!-- Botones utilitarios (>=40px hit area) -->
+                        <div class="flex items-center gap-1.5">
+                            <button
+                                type="button"
+                                class="w-10 h-10 rounded-lg bg-[#1C2024] text-[#BFC7D2] border border-[#3F4850] hover:bg-[#262A2F] hover:text-[#DFE3E8] flex items-center justify-center transition-[background-color,color,transform] duration-150 active:scale-[0.96] cursor-pointer"
+                                :title="sonidoActivo ? 'Silenciar tonos' : 'Activar tonos'"
+                                :aria-label="sonidoActivo ? 'Silenciar tonos' : 'Activar tonos'"
+                                @click="toggleSonido"
+                            >
+                                <AppIcon :name="sonidoActivo ? 'volume-2' : 'volume-x'" size="w-4 h-4" />
+                            </button>
 
-                    <template v-else>
-                        <span class="px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[11px] font-black uppercase tracking-wider inline-flex items-center gap-1.5">
-                            <AppIcon name="lock" size="w-3.5 h-3.5" />
-                            <span>Bloqueo ECC activo</span>
-                        </span>
-                        <button
-                            type="button"
-                            class="btn-premium text-xs"
-                            @click="modalDesbloqueo = true"
-                        >
-                            <AppIcon name="shield" size="w-4 h-4" />
-                            <span>Desbloquear con contraseña</span>
-                        </button>
-                    </template>
+                            <button
+                                type="button"
+                                class="w-10 h-10 rounded-lg bg-[#1C2024] text-[#BFC7D2] border border-[#3F4850] hover:bg-[#262A2F] hover:text-[#DFE3E8] flex items-center justify-center transition-[background-color,color,transform] duration-150 active:scale-[0.96] cursor-pointer"
+                                title="Pantalla completa"
+                                aria-label="Pantalla completa"
+                                @click="togglePantallaCompleta"
+                            >
+                                <AppIcon name="expand" size="w-4 h-4" />
+                            </button>
+                        </div>
+
+                        <!-- Bloqueo ECC / Sesión Operador -->
+                        <div class="flex flex-wrap items-center gap-2 sm:pl-2.5 sm:border-l sm:border-[#3F4850]">
+                            <template v-if="!kioscoBloqueado">
+                                <button
+                                    type="button"
+                                    class="min-h-[40px] px-3.5 py-2 rounded-lg bg-[#3D2606] hover:bg-[#4d3008] border border-[#FBBF24]/30 text-[#FDE68A] text-xs font-semibold inline-flex items-center gap-1.5 transition-[background-color,transform] duration-150 active:scale-[0.97] cursor-pointer"
+                                    @click="activarBloqueo"
+                                >
+                                    <AppIcon name="lock" size="w-4 h-4 text-[#FBBF24]" />
+                                    <span class="hidden sm:inline">Bloquear</span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    class="min-h-[40px] px-3.5 py-2 rounded-lg bg-[#262A2F] hover:bg-[#31353A] border border-[#3F4850] text-[#FFB4AB] text-xs font-semibold inline-flex items-center gap-1.5 transition-[background-color,transform] duration-150 active:scale-[0.97] cursor-pointer"
+                                    @click="solicitarCerrarSesionOperador"
+                                >
+                                    <AppIcon name="power" size="w-4 h-4" />
+                                    <span class="hidden sm:inline">Cerrar Sesión</span>
+                                </button>
+                            </template>
+
+                            <template v-else>
+                                <span
+                                    role="status"
+                                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#3D2606] text-[#FDE68A] border border-[#FBBF24]/30 text-xs font-semibold"
+                                >
+                                    <AppIcon name="lock" size="w-3.5 h-3.5 text-[#FBBF24]" />
+                                    <span>Bloqueo ECC activo</span>
+                                </span>
+                                <button
+                                    type="button"
+                                    class="min-h-[40px] px-4 py-2 rounded-lg bg-[#262A2F] hover:bg-[#31353A] border border-[#3F4850] text-[#DFE3E8] text-xs sm:text-[13px] font-semibold inline-flex items-center gap-2 transition-[background-color,transform] duration-150 active:scale-[0.97] cursor-pointer"
+                                    @click="modalDesbloqueo = true"
+                                >
+                                    <AppIcon name="shield" size="w-4 h-4 text-[#93CCFF]" />
+                                    <span>Desbloquear con contraseña</span>
+                                </button>
+                            </template>
+                        </div>
+                    </div>
                 </div>
             </header>
 
-            <!-- Escenario central dedicado de puerta -->
-            <main class="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-6 sm:py-10 w-full max-w-4xl mx-auto gap-5">
-                <!-- Reloj digital protagonista -->
-                <div class="text-center" v-show="modoLectura === 'USB'">
-                    <div class="inline-flex items-baseline justify-center">
-                        <span class="text-5xl sm:text-6xl md:text-[68px] font-black text-white font-mono tracking-tight tabular-nums leading-none">
-                            {{ horaDigitos || horaActual }}
-                        </span>
-                        <span v-if="horaMeridiano" class="text-lg sm:text-xl font-black font-mono text-[#DEA02B] ml-2 tracking-wider uppercase">
-                            {{ horaMeridiano }}
-                        </span>
-                    </div>
-                    <p class="text-xs sm:text-sm font-semibold text-slate-400 mt-2">
-                        {{ fechaLegible || fechaEscolar }}
-                    </p>
-                </div>
-
+            <!-- Espacio operativo 12 columnas (5 contexto + 7 visor óptico protagonista) -->
+            <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8 flex flex-col justify-center gap-5 relative z-10">
                 <!-- Aviso de respaldo si no hay cámara física -->
                 <Transition name="toast-slide">
                     <div
                         v-if="avisoCamara"
                         role="alert"
-                        class="w-full max-w-2xl p-3.5 rounded-2xl bg-amber-500/15 border border-amber-400/35 text-amber-200 text-xs font-semibold flex items-center justify-between gap-3"
+                        class="w-full p-3.5 rounded-2xl bg-[#3D2606] border border-[#FBBF24]/35 text-[#FDE68A] text-xs sm:text-sm font-medium flex items-center justify-between gap-3"
                     >
                         <span>{{ avisoCamara }}</span>
-                        <button type="button" class="text-amber-100 hover:text-white p-1 cursor-pointer" aria-label="Ocultar aviso" @click="avisoCamara = ''">
+                        <button
+                            type="button"
+                            class="w-8 h-8 rounded-lg hover:bg-white/10 text-[#FDE68A] flex items-center justify-center shrink-0 cursor-pointer"
+                            aria-label="Ocultar aviso"
+                            @click="avisoCamara = ''"
+                        >
                             <AppIcon name="x" size="w-4 h-4" />
                         </button>
                     </div>
                 </Transition>
 
-                <!-- Franja informativa (cero selectores manuales): contador del día + juntas con detección automática -->
-                <div class="w-full max-w-2xl flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                    <div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#241B16]/90 border border-white/10 text-xs font-bold text-[#F5EFE4] self-start sm:self-auto">
-                        <AppIcon name="check-circle" size="w-4 h-4 text-[#67B8B8]" />
-                        <span>Accesos registrados hoy:</span>
-                        <span class="font-mono font-black text-[#9FF1F0] tabular-nums">{{ totalHoyAnimado }}</span>
-                    </div>
+                <div class="w-full grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
+                    <!-- Columna izquierda (5 cols): Reloj oficial + Métrica diaria + Junta automática -->
+                    <section class="lg:col-span-5 flex flex-col justify-between gap-5 lg:gap-6">
+                        <!-- Tarjeta 1: Reloj oficial y fecha -->
+                        <div class="bg-[#181C20] border border-[#3F4850] rounded-3xl p-6 sm:p-8 flex flex-col gap-2">
+                            <span class="text-xs font-semibold text-[#BFC7D2] uppercase tracking-[0.12em]">
+                                Hora oficial de registro
+                            </span>
+                            <div class="flex items-baseline gap-2.5 flex-wrap">
+                                <h1 class="font-mono font-semibold text-4xl sm:text-5xl xl:text-[58px] text-[#DFE3E8] tracking-[-0.04em] tabular-nums leading-[1.1]">
+                                    {{ horaDigitos || horaActual }}
+                                </h1>
+                                <span v-if="horaMeridiano" class="font-mono font-semibold text-xl sm:text-2xl text-[#93CCFF] tracking-wide uppercase">
+                                    {{ horaMeridiano }}
+                                </span>
+                            </div>
+                            <p class="text-sm sm:text-base text-[#BFC7D2] mt-0.5 text-pretty">
+                                {{ fechaLegible || fechaEscolar }}
+                            </p>
+                        </div>
 
-                    <div
-                        v-if="eventosHoy.length > 0"
-                        class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#006A6A]/25 border border-[#67B8B8]/35 text-xs font-bold text-[#9FF1F0] self-start sm:self-auto"
-                    >
-                        <AppIcon name="calendar" size="w-4 h-4 text-[#DEA02B] shrink-0" />
-                        <span v-if="eventosHoy.length === 1" class="truncate">
-                            Junta automática hoy: {{ eventosHoy[0].nombre_evento }} ({{ eventosHoy[0].fecha_legible }})
-                        </span>
-                        <span v-else>
-                            {{ eventosHoy.length }} juntas activas hoy · Detección automática por QR
-                        </span>
-                    </div>
-                </div>
-
-                <!-- Visor óptico central USB HID -->
-                <section
-                    v-show="modoLectura === 'USB'"
-                    class="kiosk-visor w-full max-w-2xl p-6 sm:p-9 min-h-[340px] flex flex-col justify-between cursor-pointer"
-                    :class="claseEstadoVisor"
-                    @click="enfocarLectorUsb"
-                >
-                    <div class="kiosk-reticle-corner top-3 left-3 border-t-2 border-l-2 rounded-tl-xl" :class="colorEsquinasVisor"></div>
-                    <div class="kiosk-reticle-corner top-3 right-3 border-t-2 border-r-2 rounded-tr-xl" :class="colorEsquinasVisor"></div>
-                    <div class="kiosk-reticle-corner bottom-3 left-3 border-b-2 border-l-2 rounded-bl-xl" :class="colorEsquinasVisor"></div>
-                    <div class="kiosk-reticle-corner bottom-3 right-3 border-b-2 border-r-2 rounded-br-xl" :class="colorEsquinasVisor"></div>
-
-                    <!-- Captura USB HID automática (única instancia activa en DOM) -->
-                    <input
-                        id="kiosco-usb-hid"
-                        ref="inputUsbHid"
-                        v-model="usbBuffer"
-                        type="text"
-                        autocomplete="off"
-                        aria-label="Captura automática de lector USB QR"
-                        class="sr-only"
-                        :disabled="procesando"
-                        @focus="usbEnfocado = true"
-                        @blur="usbEnfocado = false"
-                        @keydown.enter.prevent="procesarLecturaUsb"
-                    />
-
-                    <div class="flex items-center justify-between gap-2 text-xs text-slate-300 relative z-10">
-                        <span class="inline-flex items-center gap-2 font-bold uppercase tracking-wider text-[11px]">
-                            <AppIcon name="barcode" size="w-4 h-4 text-[#9FF1F0]" />
-                            <span>Lector USB automático</span>
-                        </span>
-                        <span
-                            class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border"
-                            :class="
-                                procesando
-                                    ? 'bg-[#006A6A]/35 text-[#9FF1F0] border-[#67B8B8]/45'
-                                    : usbEnfocado
-                                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35'
-                                      : 'bg-white/10 text-slate-300 border-white/15'
-                            "
-                        >
-                            {{ procesando ? 'Validando credencial...' : usbEnfocado ? 'Lector listo' : 'Toca aquí para enfocar' }}
-                        </span>
-                    </div>
-
-                    <div class="my-6 flex-1 flex items-center justify-center relative z-10">
-                        <Transition name="kiosk-state" mode="out-in">
-                            <div v-if="!ultimoResultado" key="op-idle" class="text-center space-y-4 max-w-md mx-auto">
-                                <div class="w-24 h-24 rounded-3xl bg-[#006A6A]/25 border border-[#67B8B8]/40 text-[#9FF1F0] flex items-center justify-center mx-auto">
-                                    <AppIcon name="qr" size="w-12 h-12" />
+                        <!-- Tarjeta 2: Métrica de accesos registrados hoy -->
+                        <article class="bg-[#181C20] border border-[#3F4850] rounded-3xl p-6 flex items-center justify-between gap-4">
+                            <div class="flex items-center gap-4 min-w-0">
+                                <div class="w-12 h-12 rounded-2xl bg-[#0B3B2B] text-[#34D399] border border-[#34D399]/20 flex items-center justify-center shrink-0">
+                                    <AppIcon name="check-circle" size="w-6 h-6" />
                                 </div>
-                                <div>
-                                    <h1 class="font-display font-black text-2xl sm:text-3xl text-white tracking-tight">
-                                        Pase su credencial QR
-                                    </h1>
-                                    <p class="text-xs sm:text-sm text-slate-300 mt-2 leading-relaxed">
-                                        Acerque el código QR al lector óptico. Las juntas convocadas a padres se detectan automáticamente al escanear.
+                                <div class="flex flex-col gap-0.5 min-w-0">
+                                    <h2 class="text-xs font-semibold text-[#BFC7D2] uppercase tracking-[0.1em]">
+                                        Accesos registrados hoy
+                                    </h2>
+                                    <p class="text-xs sm:text-sm text-[#BFC7D2]/85">
+                                        Entradas validadas en puerta
                                     </p>
                                 </div>
                             </div>
-
-                            <div
-                                v-else
-                                :key="`op-res-${resultadoKey}`"
+                            <span
                                 role="status"
-                                class="w-full max-w-lg mx-auto kiosk-pop-in space-y-4"
-                            >
-                                <div class="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
-                                    <div class="relative shrink-0">
-                                        <div class="w-20 h-20 rounded-2xl overflow-hidden bg-slate-800 border-2 border-white/20 flex items-center justify-center">
-                                            <img
-                                                v-if="ultimoResultado.foto_url"
-                                                :src="ultimoResultado.foto_url"
-                                                :alt="ultimoResultado.persona || 'Titular'"
-                                                class="w-full h-full object-cover"
-                                            />
-                                            <span v-else class="font-display font-black text-2xl text-[#9FF1F0]">
-                                                {{ ultimoResultado.persona?.charAt(0)?.toUpperCase() || '!' }}
-                                            </span>
-                                        </div>
-
-                                        <span
-                                            class="absolute -bottom-2 -right-2 w-8 h-8 rounded-full flex items-center justify-center border-2 border-[#0b1628] shadow-md"
-                                            :class="
-                                                ultimoResultado.status === 'success'
-                                                    ? 'bg-emerald-500 text-white'
-                                                    : ultimoResultado.status === 'warning'
-                                                      ? 'bg-amber-500 text-slate-950'
-                                                      : 'bg-rose-500 text-white'
-                                            "
-                                        >
-                                            <svg
-                                                v-if="ultimoResultado.status === 'success'"
-                                                class="w-4 h-4"
-                                                viewBox="0 0 24 24"
-                                                fill="none"
-                                                stroke="currentColor"
-                                                stroke-width="3"
-                                                stroke-linecap="round"
-                                                stroke-linejoin="round"
-                                                aria-hidden="true"
-                                            >
-                                                <path class="kiosk-check-path" d="M5 13l4 4L19 7" />
-                                            </svg>
-                                            <AppIcon v-else-if="ultimoResultado.status === 'warning'" name="alert-triangle" size="w-4 h-4" />
-                                            <AppIcon v-else name="x" size="w-4 h-4" />
-                                        </span>
-                                    </div>
-
-                                    <div class="min-w-0 flex-1 space-y-1">
-                                        <p
-                                            class="text-[11px] font-black uppercase tracking-widest"
-                                            :class="
-                                                ultimoResultado.status === 'success'
-                                                    ? 'text-emerald-300'
-                                                    : ultimoResultado.status === 'warning'
-                                                      ? 'text-amber-300'
-                                                      : 'text-rose-300'
-                                            "
-                                        >
-                                            {{ tituloResultadoVisor }}
-                                        </p>
-                                        <h2
-                                            v-if="ultimoResultado.persona"
-                                            class="font-display font-black text-xl sm:text-2xl text-white uppercase leading-tight break-words"
-                                        >
-                                            {{ ultimoResultado.persona }}
-                                        </h2>
-                                        <p class="text-xs sm:text-sm text-slate-200 font-medium">
-                                            {{ ultimoResultado.msg }}
-                                        </p>
-                                        <div
-                                            v-if="ultimoResultado.rol || ultimoResultado.identificador || ultimoResultado.hora"
-                                            class="pt-1 flex flex-wrap items-center justify-center sm:justify-start gap-2 text-[11px] font-mono text-slate-300"
-                                        >
-                                            <span v-if="ultimoResultado.rol" class="px-2 py-0.5 rounded bg-white/10">
-                                                {{ ultimoResultado.rol }}
-                                            </span>
-                                            <span v-if="ultimoResultado.identificador" class="px-2 py-0.5 rounded bg-[#006A6A]/35 text-[#9FF1F0]">
-                                                ID: {{ ultimoResultado.identificador }}
-                                            </span>
-                                            <span v-if="ultimoResultado.hora" class="tabular-nums text-emerald-300 font-bold">
-                                                {{ ultimoResultado.hora }}
-                                            </span>
-                                            <span
-                                                v-if="ultimoResultado.evento_nombre"
-                                                class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 font-sans font-bold"
-                                            >
-                                                Junta: {{ ultimoResultado.evento_nombre }}
-                                            </span>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div class="w-full h-1 rounded-full bg-white/10 overflow-hidden">
-                                    <div
-                                        class="h-full kiosk-progress-bar"
-                                        :class="
-                                            ultimoResultado.status === 'success'
-                                                ? 'bg-emerald-400'
-                                                : ultimoResultado.status === 'warning'
-                                                  ? 'bg-amber-400'
-                                                  : 'bg-rose-400'
-                                        "
-                                    ></div>
-                                </div>
-                            </div>
-                        </Transition>
-                    </div>
-
-                    <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/10 text-[11px] text-slate-400 relative z-10">
-                        <span>Verificación digital CAM #48 · Enfriamiento 5 min</span>
-                        <button
-                            v-if="ultimoResultado"
-                            type="button"
-                            class="text-[#9FF1F0] hover:text-white font-bold underline cursor-pointer"
-                            @click.stop="limpiarResultadoVisor"
-                        >
-                            Listo para siguiente
-                        </button>
-                    </div>
-                </section>
-
-                <!-- Visor Cámara Web (Operador / Bloqueado) -->
-                <section v-if="modoLectura === 'CAMARA'" class="kiosk-visor w-full max-w-2xl p-5 space-y-3" :class="claseEstadoVisor">
-                    <div class="flex items-center justify-between text-xs font-bold text-[#F5EFE4]">
-                        <span class="inline-flex items-center gap-2">
-                            <AppIcon name="camera" size="w-4 h-4 text-[#9FF1F0]" />
-                            <span>Escáner por cámara web (enfoque el QR al centro)</span>
-                        </span>
-                        <span v-if="iniciandoCamara" class="text-[#9FF1F0]">Iniciando cámara...</span>
-                        <span v-else-if="camaraActiva" class="text-emerald-300">Cámara activa</span>
-                    </div>
-
-                    <div class="rounded-2xl overflow-hidden bg-slate-950 border border-white/15 min-h-[320px] relative flex items-center justify-center">
-                        <div id="kiosco-lector-camara" class="w-full"></div>
-                        <div v-if="camaraActiva" class="kiosk-scan-beam"></div>
-
-                        <Transition name="kiosk-state">
-                            <div
-                                v-if="ultimoResultado"
-                                :key="`op-cam-${resultadoKey}`"
-                                role="status"
-                                class="absolute inset-x-3 bottom-3 p-3.5 rounded-2xl bg-slate-950/92 border text-xs font-semibold"
+                                class="inline-flex items-center justify-center min-w-[3.5rem] px-4 py-2 rounded-2xl font-mono font-semibold text-2xl sm:text-[30px] leading-none tabular-nums border shrink-0 transition-[background-color,color,border-color] duration-300"
                                 :class="
-                                    ultimoResultado.status === 'success'
-                                        ? 'border-emerald-400 text-emerald-200'
-                                        : ultimoResultado.status === 'warning'
-                                          ? 'border-amber-400 text-amber-200'
-                                          : 'border-rose-400 text-rose-200'
+                                    ultimoResultado?.status === 'success'
+                                        ? 'bg-[#0B3B2B] text-[#A7F3D0] border-[#34D399]/35'
+                                        : 'bg-[#262A2F] text-[#93CCFF] border-[#3F4850]'
                                 "
                             >
-                                <p class="font-black uppercase">{{ ultimoResultado.persona || tituloResultadoVisor }}</p>
-                                <p class="mt-0.5 opacity-95">{{ ultimoResultado.msg }}</p>
+                                {{ totalHoyAnimado }}
+                            </span>
+                        </article>
+
+                        <!-- Tarjeta 3: Junta automática programada hoy -->
+                        <article class="bg-[#181C20] border border-[#3F4850] rounded-3xl p-6 flex flex-col gap-3 flex-1 justify-center">
+                            <header class="flex items-center justify-between gap-3">
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <AppIcon name="calendar" size="w-4 h-4 text-[#93CCFF] shrink-0" />
+                                    <h2 class="text-xs font-semibold text-[#BFC7D2] uppercase tracking-[0.1em] truncate">
+                                        Junta automática hoy
+                                    </h2>
+                                </div>
+                                <span
+                                    v-if="eventosHoy.length === 1 && eventosHoy[0].fecha_legible"
+                                    class="px-2.5 py-1 rounded-full bg-[#2D4C66] text-[#9DBCDA] font-mono text-xs font-medium tabular-nums shrink-0"
+                                >
+                                    {{ eventosHoy[0].fecha_legible }}
+                                </span>
+                                <span
+                                    v-else-if="eventosHoy.length > 1"
+                                    class="px-2.5 py-1 rounded-full bg-[#2D4C66] text-[#9DBCDA] font-mono text-xs font-medium tabular-nums shrink-0"
+                                >
+                                    {{ eventosHoy.length }} activas
+                                </span>
+                                <span
+                                    v-else
+                                    class="px-2.5 py-1 rounded-full bg-[#262A2F] text-[#BFC7D2] font-mono text-[11px] font-medium shrink-0"
+                                >
+                                    Automático
+                                </span>
+                            </header>
+                            <div class="flex flex-col gap-1">
+                                <p class="font-display font-bold text-base text-[#DFE3E8] leading-snug text-balance">
+                                    <template v-if="eventosHoy.length === 1">
+                                        {{ eventosHoy[0].nombre_evento }}
+                                    </template>
+                                    <template v-else-if="eventosHoy.length > 1">
+                                        {{ eventosHoy.length }} juntas activas en la jornada escolar
+                                    </template>
+                                    <template v-else>
+                                        Sin juntas convocadas para hoy
+                                    </template>
+                                </p>
+                                <p class="text-xs sm:text-sm text-[#BFC7D2] leading-relaxed text-pretty">
+                                    La asistencia de padres convocados se registra automáticamente al escanear su credencial.
+                                </p>
                             </div>
-                        </Transition>
-                    </div>
-                </section>
+                        </article>
+                    </section>
+
+                    <!-- Columna derecha (7 cols): Zona focal principal de escaneo QR -->
+                    <section class="lg:col-span-7 flex">
+                        <!-- Visor USB HID -->
+                        <article
+                            v-show="modoLectura === 'USB'"
+                            class="kiosk-terminal-card w-full rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-6 cursor-pointer min-h-[460px]"
+                            :class="claseEstadoVisor"
+                            @click="enfocarLectorUsb"
+                        >
+                            <!-- Onda radial cinematográfica al recibir un escaneo -->
+                            <div
+                                v-if="ultimoResultado"
+                                :key="`op-flash-${resultadoKey}`"
+                                class="kiosk-flash-wave"
+                                :style="flashWaveStyle"
+                                aria-hidden="true"
+                            ></div>
+
+                            <!-- Captura USB HID automática (única instancia activa en DOM) -->
+                            <input
+                                id="kiosco-usb-hid"
+                                ref="inputUsbHid"
+                                v-model="usbBuffer"
+                                type="text"
+                                autocomplete="off"
+                                aria-label="Captura automática de lector USB QR"
+                                class="sr-only"
+                                :disabled="procesando"
+                                @focus="usbEnfocado = true"
+                                @blur="usbEnfocado = false"
+                                @keydown.enter.prevent="procesarLecturaUsb"
+                            />
+
+                            <!-- Cabecera de tarjeta del escáner -->
+                            <header class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#3F4850] relative z-10">
+                                <div class="flex items-center gap-2.5">
+                                    <AppIcon
+                                        name="qr"
+                                        size="w-5 h-5"
+                                        :class="
+                                            ultimoResultado?.status === 'success'
+                                                ? 'text-[#34D399]'
+                                                : ultimoResultado?.status === 'warning'
+                                                  ? 'text-[#FBBF24]'
+                                                  : ultimoResultado?.status === 'error'
+                                                    ? 'text-[#FFB4AB]'
+                                                    : 'text-[#93CCFF]'
+                                        "
+                                    />
+                                    <h2 class="font-display font-bold text-base text-[#DFE3E8]">
+                                        Lector USB automático
+                                    </h2>
+                                </div>
+
+                                <span
+                                    role="status"
+                                    class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border transition-[background-color,color,border-color] duration-200"
+                                    :class="
+                                        ultimoResultado?.status === 'success'
+                                            ? 'bg-[#0B3B2B] text-[#A7F3D0] border-[#34D399]/30'
+                                            : ultimoResultado?.status === 'warning'
+                                              ? 'bg-[#3D2606] text-[#FDE68A] border-[#FBBF24]/30'
+                                              : ultimoResultado?.status === 'error'
+                                                ? 'bg-[#93000A] text-[#FFDAD6] border-[#FFB4AB]/35'
+                                                : procesando
+                                                  ? 'bg-[#2D4C66] text-[#93CCFF] border-[#93CCFF]/30'
+                                                  : usbEnfocado
+                                                    ? 'bg-[#0B3B2B] text-[#A7F3D0] border-[#34D399]/30'
+                                                    : 'bg-[#262A2F] text-[#BFC7D2] border-[#3F4850]'
+                                    "
+                                >
+                                    <span
+                                        class="w-2 h-2 rounded-full"
+                                        :class="
+                                            ultimoResultado?.status === 'success'
+                                                ? 'bg-[#34D399]'
+                                                : ultimoResultado?.status === 'warning'
+                                                  ? 'bg-[#FBBF24]'
+                                                  : ultimoResultado?.status === 'error'
+                                                    ? 'bg-[#FFB4AB]'
+                                                    : procesando
+                                                      ? 'bg-[#93CCFF] animate-pulse'
+                                                      : usbEnfocado
+                                                        ? 'bg-[#34D399]'
+                                                        : 'bg-[#89929B]'
+                                        "
+                                        aria-hidden="true"
+                                    ></span>
+                                    <span>{{ etiquetaEstadoLector }}</span>
+                                </span>
+                            </header>
+
+                            <!-- Escenario central: Retícula arquitectónica QR o Ficha de resultado -->
+                            <div class="flex-1 flex flex-col items-center justify-center py-4 relative z-10">
+                                <Transition name="kiosk-state" mode="out-in">
+                                    <div v-if="!ultimoResultado" key="op-idle" class="flex flex-col items-center text-center gap-6">
+                                        <!-- Retícula arquitectónica QR -->
+                                        <div class="relative w-44 h-44 rounded-3xl bg-[#181C20] border border-[#3F4850] flex items-center justify-center">
+                                            <span v-if="usbEnfocado && !procesando" class="kiosk-sonar-ring !rounded-[28px]" aria-hidden="true"></span>
+                                            <span v-if="usbEnfocado && !procesando" class="kiosk-sonar-ring kiosk-sonar-ring-delayed !rounded-[28px]" aria-hidden="true"></span>
+
+                                            <span class="kiosk-reticle-corner top-3 left-3 border-t-2 border-l-2 border-[#93CCFF]"></span>
+                                            <span class="kiosk-reticle-corner top-3 right-3 border-t-2 border-r-2 border-[#93CCFF]"></span>
+                                            <span class="kiosk-reticle-corner bottom-3 left-3 border-b-2 border-l-2 border-[#93CCFF]"></span>
+                                            <span class="kiosk-reticle-corner bottom-3 right-3 border-b-2 border-r-2 border-[#93CCFF]"></span>
+
+                                            <div class="kiosk-qr-orb w-24 h-24 rounded-2xl bg-[#262A2F] border border-[#3F4850]/80 text-[#93CCFF] flex items-center justify-center">
+                                                <svg
+                                                    v-if="procesando"
+                                                    class="w-11 h-11 animate-spin text-[#93CCFF]"
+                                                    viewBox="0 0 24 24"
+                                                    fill="none"
+                                                    aria-hidden="true"
+                                                >
+                                                    <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity="0.25" stroke-width="2.5" />
+                                                    <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
+                                                </svg>
+                                                <AppIcon v-else name="qr" size="w-12 h-12" />
+                                                <div v-if="usbEnfocado && !procesando" class="kiosk-qr-laser" aria-hidden="true"></div>
+                                            </div>
+                                        </div>
+
+                                        <div class="flex flex-col items-center gap-2 max-w-md">
+                                            <h2 class="font-display font-bold text-2xl sm:text-[30px] text-[#DFE3E8] tracking-[-0.02em] leading-tight text-balance">
+                                                {{ procesando ? 'Validando credencial...' : 'Pase su credencial QR' }}
+                                            </h2>
+                                            <p class="text-sm sm:text-base text-[#BFC7D2] leading-relaxed text-pretty">
+                                                Acerque el código QR al lector óptico. Las juntas convocadas a padres se detectan automáticamente al escanear.
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    <div
+                                        v-else
+                                        :key="`op-res-${resultadoKey}`"
+                                        role="status"
+                                        class="w-full kiosk-pop-in flex flex-col items-center gap-5"
+                                    >
+                                        <!-- Encabezado de confirmación centrado -->
+                                        <div class="flex flex-col items-center text-center gap-3">
+                                            <div class="relative">
+                                                <div
+                                                    class="kiosk-badge-pop w-20 h-20 rounded-2xl border flex items-center justify-center overflow-hidden"
+                                                    :class="
+                                                        ultimoResultado.status === 'success'
+                                                            ? 'bg-[#0B3B2B] border-[#34D399]/40 text-[#34D399]'
+                                                            : ultimoResultado.status === 'warning'
+                                                              ? 'bg-[#3D2606] border-[#FBBF24]/40 text-[#FBBF24]'
+                                                              : 'bg-[#93000A]/80 border-[#FFB4AB]/45 text-[#FFB4AB]'
+                                                    "
+                                                >
+                                                    <svg
+                                                        v-if="ultimoResultado.status === 'success'"
+                                                        class="w-11 h-11"
+                                                        viewBox="0 0 24 24"
+                                                        fill="none"
+                                                        stroke="currentColor"
+                                                        stroke-width="2.4"
+                                                        stroke-linecap="round"
+                                                        stroke-linejoin="round"
+                                                        aria-hidden="true"
+                                                    >
+                                                        <circle cx="12" cy="12" r="9.5" stroke-opacity="0.28" />
+                                                        <path class="kiosk-check-path" d="M8 12.5l2.8 2.8L16.5 9.5" />
+                                                    </svg>
+                                                    <AppIcon v-else-if="ultimoResultado.status === 'warning'" name="alert-triangle" size="w-10 h-10" />
+                                                    <AppIcon v-else name="x-circle" size="w-10 h-10" />
+                                                </div>
+
+                                                <img
+                                                    v-if="ultimoResultado.foto_url"
+                                                    :src="ultimoResultado.foto_url"
+                                                    :alt="ultimoResultado.persona || 'Titular'"
+                                                    class="absolute -bottom-2 -right-3 w-10 h-10 rounded-xl object-cover border-2 border-[#1C2024] outline outline-1 -outline-offset-1 outline-white/15 shadow-md"
+                                                />
+                                            </div>
+
+                                            <div class="flex flex-col items-center gap-1">
+                                                <h2 class="kiosk-stagger-1 font-display font-bold text-2xl sm:text-[30px] text-[#DFE3E8] tracking-[-0.02em] leading-tight text-balance">
+                                                    {{ tituloResultadoVisor }}
+                                                </h2>
+                                                <p class="kiosk-stagger-2 text-sm sm:text-base text-[#BFC7D2] text-pretty max-w-md">
+                                                    {{
+                                                        ultimoResultado.status === 'error'
+                                                            ? 'No fue posible validar la credencial QR presentada.'
+                                                            : ultimoResultado.msg || 'Credencial verificada correctamente en puerta.'
+                                                    }}
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <!-- Cuadrícula diagnóstica específica para Error / Acceso denegado -->
+                                        <template v-if="ultimoResultado.status === 'error'">
+                                            <div class="kiosk-stagger-3 w-full bg-[#181C20] border border-[#3F4850] rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-2 gap-4 text-left">
+                                                <div class="sm:col-span-2 flex flex-col gap-1 min-w-0">
+                                                    <span class="text-[11px] font-semibold text-[#BFC7D2] uppercase tracking-[0.1em]">
+                                                        Motivo del rechazo
+                                                    </span>
+                                                    <span class="font-display font-bold text-base text-[#FFB4AB] leading-snug break-words">
+                                                        {{ ultimoResultado.msg || 'Firma digital inválida o credencial fuera de vigencia' }}
+                                                    </span>
+                                                    <span class="text-xs sm:text-[13px] text-[#BFC7D2] text-pretty">
+                                                        <template v-if="ultimoResultado.persona">
+                                                            Titular detectado: {{ ultimoResultado.persona }}<template v-if="ultimoResultado.identificador"> (Folio {{ ultimoResultado.identificador }})</template>.
+                                                        </template>
+                                                        <template v-else>
+                                                            El código leído no coincide con una credencial activa del padrón escolar.
+                                                        </template>
+                                                    </span>
+                                                </div>
+
+                                                <div class="flex flex-col gap-0.5 pt-3 border-t border-[#3F4850]">
+                                                    <span class="text-[11px] font-semibold text-[#BFC7D2] uppercase tracking-[0.1em]">
+                                                        Hora del intento
+                                                    </span>
+                                                    <span class="font-mono font-medium text-base text-[#DFE3E8] tabular-nums">
+                                                        {{ ultimoResultado.hora || horaActual }}
+                                                    </span>
+                                                </div>
+
+                                                <div class="flex flex-col gap-0.5 pt-3 border-t border-[#3F4850]">
+                                                    <span class="text-[11px] font-semibold text-[#BFC7D2] uppercase tracking-[0.1em]">
+                                                        Código de error
+                                                    </span>
+                                                    <span class="font-mono font-medium text-base text-[#DFE3E8] tabular-nums">
+                                                        {{ codigoErrorFormateado }}
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            <!-- Guía operativa para el visitante -->
+                                            <div class="kiosk-stagger-4 w-full bg-[#3D2606] border border-[#FBBF24]/30 rounded-2xl p-4 flex items-start gap-3 text-left">
+                                                <AppIcon name="alert-triangle" size="w-5 h-5 text-[#FBBF24] shrink-0 mt-0.5" />
+                                                <div class="flex flex-col gap-0.5 min-w-0">
+                                                    <span class="font-display font-bold text-sm sm:text-[15px] text-[#FDE68A]">
+                                                        Acción recomendada para el visitante
+                                                    </span>
+                                                    <p class="text-xs sm:text-[13px] text-[#FDE68A]/90 text-pretty">
+                                                        Acuda con el personal de Dirección en puerta para verificar su credencial o autorizar el acceso con contraseña.
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </template>
+
+                                        <!-- Cuadrícula 2x2 de datos de la credencial (Éxito / Enfriamiento) -->
+                                        <template v-else>
+                                            <div
+                                                v-if="ultimoResultado.persona || ultimoResultado.identificador || ultimoResultado.hora"
+                                                class="kiosk-stagger-3 w-full bg-[#181C20] border border-[#3F4850] rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-2 gap-4 text-left"
+                                            >
+                                                <div class="flex flex-col gap-0.5 min-w-0">
+                                                    <span class="text-[11px] font-semibold text-[#BFC7D2] uppercase tracking-[0.1em]">
+                                                        {{ ultimoResultado.rol || 'Titular verificado' }}
+                                                    </span>
+                                                    <span class="font-display font-bold text-base text-[#DFE3E8] leading-snug break-words">
+                                                        {{ ultimoResultado.persona || 'Sin titular asociado' }}
+                                                    </span>
+                                                    <span class="text-xs sm:text-[13px] text-[#BFC7D2]">
+                                                        Padrón institucional CAM #48
+                                                    </span>
+                                                </div>
+
+                                                <div class="flex flex-col gap-0.5 min-w-0">
+                                                    <span class="text-[11px] font-semibold text-[#BFC7D2] uppercase tracking-[0.1em]">
+                                                        Credencial verificada
+                                                    </span>
+                                                    <span class="font-mono font-semibold text-base text-[#DFE3E8] tabular-nums">
+                                                        {{ ultimoResultado.identificador ? `Folio ${ultimoResultado.identificador}` : 'Validación óptica' }}
+                                                    </span>
+                                                    <span class="text-xs sm:text-[13px] text-[#BFC7D2]">
+                                                        Firma digital HMAC · {{ ultimoResultado.rol || 'Acceso escolar' }}
+                                                    </span>
+                                                </div>
+
+                                                <div class="flex flex-col gap-0.5 pt-3 border-t border-[#3F4850]">
+                                                    <span class="text-[11px] font-semibold text-[#BFC7D2] uppercase tracking-[0.1em]">
+                                                        Hora de entrada
+                                                    </span>
+                                                    <span class="font-mono font-medium text-base text-[#DFE3E8] tabular-nums">
+                                                        {{ ultimoResultado.hora || horaActual }}
+                                                    </span>
+                                                </div>
+
+                                                <div class="flex flex-col gap-0.5 pt-3 border-t border-[#3F4850]">
+                                                    <span class="text-[11px] font-semibold text-[#BFC7D2] uppercase tracking-[0.1em]">
+                                                        Estado de enfriamiento
+                                                    </span>
+                                                    <span
+                                                        class="text-sm sm:text-base font-semibold"
+                                                        :class="
+                                                            ultimoResultado.status === 'success'
+                                                                ? 'text-[#34D399]'
+                                                                : 'text-[#FBBF24]'
+                                                        "
+                                                    >
+                                                        {{
+                                                            ultimoResultado.status === 'success'
+                                                                ? 'Activo por 5 min'
+                                                                : 'Lectura reciente (espera 5 min)'
+                                                        }}
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            <!-- Aviso de junta convocada detectada automáticamente -->
+                                            <div
+                                                v-if="ultimoResultado.evento_nombre"
+                                                class="kiosk-stagger-4 w-full bg-[#2D4C66] border border-[#93CCFF]/30 rounded-2xl p-4 flex items-start gap-3 text-left"
+                                            >
+                                                <AppIcon name="calendar" size="w-5 h-5 text-[#93CCFF] shrink-0 mt-0.5" />
+                                                <div class="flex flex-col gap-0.5 min-w-0">
+                                                    <span class="font-display font-bold text-sm sm:text-[15px] text-[#DFE3E8]">
+                                                        Junta convocada detectada automáticamente
+                                                    </span>
+                                                    <p class="text-xs sm:text-[13px] text-[#BFC7D2] text-pretty">
+                                                        Asistencia confirmada para {{ ultimoResultado.evento_nombre }}.
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </template>
+
+                                        <!-- Barra sutil de cuenta regresiva -->
+                                        <div class="w-full h-1 rounded-full bg-[#262A2F] overflow-hidden">
+                                            <div
+                                                class="h-full kiosk-progress-bar rounded-full"
+                                                :style="{ animationDuration: '3850ms' }"
+                                                :class="
+                                                    ultimoResultado.status === 'success'
+                                                        ? 'bg-[#34D399]'
+                                                        : ultimoResultado.status === 'warning'
+                                                          ? 'bg-[#FBBF24]'
+                                                          : 'bg-[#FFB4AB]'
+                                                "
+                                            ></div>
+                                        </div>
+                                    </div>
+                                </Transition>
+                            </div>
+
+                            <!-- Pie de tarjeta del escáner -->
+                            <footer class="pt-4 border-t border-[#3F4850] flex flex-wrap items-center justify-between gap-3 relative z-10">
+                                <div class="flex items-center gap-2 text-xs font-medium text-[#BFC7D2]">
+                                    <AppIcon
+                                        name="shield"
+                                        size="w-4 h-4 shrink-0"
+                                        :class="
+                                            ultimoResultado?.status === 'success'
+                                                ? 'text-[#34D399]'
+                                                : ultimoResultado?.status === 'warning'
+                                                  ? 'text-[#FBBF24]'
+                                                  : ultimoResultado?.status === 'error'
+                                                    ? 'text-[#FFB4AB]'
+                                                    : 'text-[#93CCFF]'
+                                        "
+                                    />
+                                    <span>
+                                        {{
+                                            ultimoResultado?.status === 'error'
+                                                ? 'Verificación digital CAM #48 · Registro bloqueado'
+                                                : 'Verificación digital CAM #48 · Enfriamiento 5 min'
+                                        }}
+                                    </span>
+                                </div>
+                                <button
+                                    v-if="ultimoResultado"
+                                    type="button"
+                                    class="font-mono text-xs font-medium text-[#93CCFF] hover:text-white tabular-nums cursor-pointer transition-colors"
+                                    @click.stop="limpiarResultadoVisor"
+                                >
+                                    {{
+                                        ultimoResultado.status === 'error'
+                                            ? `Listo para reintentar en ${segundosResetVisor || 1} s`
+                                            : `Listo para siguiente lectura en ${segundosResetVisor || 1} s`
+                                    }}
+                                </button>
+                                <span v-else class="font-mono text-xs text-[#BFC7D2]">
+                                    Puerto óptico activo
+                                </span>
+                            </footer>
+                        </article>
+
+                        <!-- Visor Cámara Web (misma tarjeta elevada de 7 columnas) -->
+                        <article
+                            v-if="modoLectura === 'CAMARA'"
+                            class="kiosk-terminal-card w-full rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-5 min-h-[460px]"
+                            :class="claseEstadoVisor"
+                        >
+                            <header class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#3F4850]">
+                                <div class="flex items-center gap-2.5">
+                                    <AppIcon name="camera" size="w-5 h-5 text-[#93CCFF]" />
+                                    <h2 class="font-display font-bold text-base text-[#DFE3E8]">
+                                        Cámara Web integrada
+                                    </h2>
+                                </div>
+                                <span
+                                    v-if="iniciandoCamara"
+                                    class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#2D4C66] text-[#93CCFF] text-xs font-semibold"
+                                >
+                                    Iniciando cámara...
+                                </span>
+                                <span
+                                    v-else-if="camaraActiva"
+                                    class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0B3B2B] text-[#A7F3D0] border border-[#34D399]/30 text-xs font-semibold"
+                                >
+                                    <span class="w-2 h-2 rounded-full bg-[#34D399]"></span>
+                                    Cámara activa
+                                </span>
+                            </header>
+
+                            <div class="rounded-2xl overflow-hidden bg-[#101418] border border-[#3F4850] flex-1 min-h-[300px] relative flex items-center justify-center">
+                                <div id="kiosco-lector-camara" class="w-full"></div>
+                                <div v-if="camaraActiva" class="kiosk-scan-beam"></div>
+
+                                <Transition name="kiosk-state">
+                                    <div
+                                        v-if="ultimoResultado"
+                                        :key="`op-cam-${resultadoKey}`"
+                                        role="status"
+                                        class="absolute inset-x-3 bottom-3 p-4 rounded-2xl bg-[#181C20]/95 backdrop-blur-md border text-xs sm:text-sm font-semibold"
+                                        :class="
+                                            ultimoResultado.status === 'success'
+                                                ? 'border-[#34D399] text-[#A7F3D0]'
+                                                : ultimoResultado.status === 'warning'
+                                                  ? 'border-[#FBBF24] text-[#FDE68A]'
+                                                  : 'border-[#FFB4AB] text-[#FFDAD6]'
+                                        "
+                                    >
+                                        <p class="font-display font-bold uppercase">{{ ultimoResultado.persona || tituloResultadoVisor }}</p>
+                                        <p class="mt-0.5 font-normal opacity-95">{{ ultimoResultado.msg }}</p>
+                                    </div>
+                                </Transition>
+                            </div>
+
+                            <footer class="pt-4 border-t border-[#3F4850] flex flex-wrap items-center justify-between gap-3">
+                                <div class="flex items-center gap-2 text-xs font-medium text-[#BFC7D2]">
+                                    <AppIcon name="shield" size="w-4 h-4 text-[#93CCFF] shrink-0" />
+                                    <span>Enfoque el código QR al centro del encuadre</span>
+                                </div>
+                                <span class="font-mono text-xs text-[#BFC7D2]">Lectura óptica en vivo</span>
+                            </footer>
+                        </article>
+                    </section>
+                </div>
             </main>
 
-            <footer class="px-4 py-3 text-center text-[11px] text-slate-400 border-t border-white/[0.06]">
-                CAM #48 Tonalpouhqui · Terminal Exclusiva de Operador (Sin registro manual) · Día escolar {{ fechaEscolar }}
+            <!-- Pie inferior institucional -->
+            <footer class="w-full border-t border-[#3F4850] bg-[#181C20] relative z-10">
+                <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+                    <p class="text-xs sm:text-[13px] text-[#BFC7D2]">
+                        CAM #48 Tonalpouhqui · Terminal Exclusiva de Operador (Sin registro manual)
+                    </p>
+                    <span class="font-mono text-xs text-[#BFC7D2] tabular-nums">
+                        Día escolar {{ fechaEscolar }}
+                    </span>
+                </div>
             </footer>
         </div>
 
@@ -1151,12 +1596,12 @@ const desbloquear = () => {
                 <!-- Cabecera operativa con selector claro de modo -->
                 <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
                     <div>
-                        <h1 class="font-display font-black text-2xl sm:text-3xl text-slate-900 dark:text-white tracking-tight text-balance">
-                            Pase de <span class="text-gradient-primary">Lista</span>
+                        <h1 class="font-display font-semibold text-xl sm:text-2xl text-slate-900 dark:text-white tracking-tight text-balance">
+                            Pase de Lista
                         </h1>
                         <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
                             <span>Dirección · {{ fechaLegible || fechaEscolar }}</span>
-                            <span v-if="horaActual" class="font-mono font-bold text-[#006A6A] dark:text-[#9FF1F0] tabular-nums">
+                            <span v-if="horaActual" class="font-mono font-bold text-sky-700 dark:text-sky-400 tabular-nums">
                                 {{ horaActual }}
                             </span>
                         </p>
@@ -1251,7 +1696,7 @@ const desbloquear = () => {
                 <div v-if="resumenHoy" class="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <button
                         type="button"
-                        class="premium-card-static p-4 sm:p-5 text-left transition-[border-color,transform] hover:border-[#67B8B8] dark:hover:border-[#67B8B8]/40 active:scale-[0.99] cursor-pointer group"
+                        class="premium-card-static p-4 sm:p-5 text-left transition-[border-color,transform] hover:border-sky-300 dark:hover:border-sky-500/40 active:scale-[0.99] cursor-pointer group"
                         @click="aplicarAtajoResumen('Alumno', 'pendientes')"
                     >
                         <div class="flex items-start justify-between gap-3">
@@ -1269,17 +1714,17 @@ const desbloquear = () => {
                                     </span>
                                 </div>
                             </div>
-                            <div class="w-10 h-10 rounded-xl bg-[#E6F8F7] dark:bg-[#006A6A]/25 text-[#006A6A] dark:text-[#9FF1F0] flex items-center justify-center shrink-0">
+                            <div class="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
                                 <AppIcon name="graduation" size="w-5 h-5" />
                             </div>
                         </div>
                         <div class="mt-3 h-1.5 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
                             <div
-                                class="h-full rounded-full bg-[#006A6A] dark:bg-[#67B8B8] transition-[width] duration-300"
+                                class="h-full rounded-full bg-emerald-500 transition-[width] duration-300"
                                 :style="{ width: `${porcentajeAlumnosHoy}%` }"
                             ></div>
                         </div>
-                        <p class="mt-2 text-xs font-semibold text-slate-500 dark:text-slate-400 group-hover:text-[#006A6A] dark:group-hover:text-[#9FF1F0] transition-colors">
+                        <p class="mt-2 text-xs font-semibold text-slate-500 dark:text-slate-400 group-hover:text-sky-700 dark:group-hover:text-sky-300 transition-colors">
                             <template v-if="resumenHoy.alumnos_pendientes > 0">
                                 {{ alumnosPendientesAnimado }} pendientes por pasar lista
                             </template>
@@ -1317,7 +1762,7 @@ const desbloquear = () => {
                         class="premium-card-static p-4 sm:p-5 text-left transition-[border-color,transform] active:scale-[0.99]"
                         :class="
                             eventosHoy.length > 0
-                                ? 'hover:border-[#67B8B8] dark:hover:border-[#67B8B8]/40 cursor-pointer group'
+                                ? 'hover:border-sky-300 dark:hover:border-sky-500/40 cursor-pointer group'
                                 : 'cursor-default'
                         "
                         :disabled="eventosHoy.length === 0"
@@ -1342,14 +1787,14 @@ const desbloquear = () => {
                                 class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
                                 :class="
                                     eventosHoy.length > 0
-                                        ? 'bg-[#E6F8F7] dark:bg-[#006A6A]/25 text-[#006A6A] dark:text-[#9FF1F0]'
-                                        : 'bg-[#F5EFE4] dark:bg-[#2B211B] text-[#59413D] dark:text-[#CBBAB2]'
+                                        ? 'bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400'
+                                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
                                 "
                             >
                                 <AppIcon name="calendar" size="w-5 h-5" />
                             </div>
                         </div>
-                        <p v-if="eventosHoy.length > 0" class="mt-3 text-xs font-semibold text-[#006A6A] dark:text-[#9FF1F0] tabular-nums">
+                        <p v-if="eventosHoy.length > 0" class="mt-3 text-xs font-semibold text-sky-700 dark:text-sky-300 tabular-nums">
                             {{ eventosHoy[0].asistentes_count }} / {{ eventosHoy[0].convocados_count }} convocados · {{ eventosHoy[0].fecha_legible }}
                             <span v-if="eventosHoy.length > 1" class="text-slate-500 dark:text-slate-400 font-normal">
                                 (+{{ eventosHoy.length - 1 }} más)
@@ -1439,7 +1884,7 @@ const desbloquear = () => {
                                     class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400"
                                     title="Puedes escanear una credencial QR con lector USB en cualquier momento sin cambiar de pestaña"
                                 >
-                                    <AppIcon name="barcode" size="w-3.5 h-3.5 text-[#006A6A] dark:text-[#9FF1F0]" />
+                                    <AppIcon name="barcode" size="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
                                     <span>Lector USB activo en segundo plano</span>
                                 </span>
                             </div>
@@ -1477,8 +1922,8 @@ const desbloquear = () => {
                                         class="min-h-[44px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors cursor-pointer"
                                         :class="
                                             mostrarOpcionesAvanzadas || tieneOpcionesActivas
-                                                ? 'bg-[#E6F8F7] dark:bg-[#006A6A]/25 border-[#67B8B8] dark:border-[#67B8B8]/40 text-[#004F50] dark:text-[#9FF1F0]'
-                                                : 'bg-white dark:bg-[#2B211B]/80 border-[#E0BFB9] dark:border-white/10 text-[#59413D] dark:text-[#DDD0C7] hover:border-[#B9928A] dark:hover:border-white/20'
+                                                ? 'bg-sky-50 dark:bg-sky-500/15 border-sky-300 dark:border-sky-500/40 text-sky-800 dark:text-sky-200'
+                                                : 'bg-white dark:bg-slate-800/80 border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/20'
                                         "
                                         :aria-expanded="mostrarOpcionesAvanzadas"
                                         @click="mostrarOpcionesAvanzadas = !mostrarOpcionesAvanzadas"
@@ -1491,9 +1936,9 @@ const desbloquear = () => {
                                 <p
                                     v-if="candidatoEnterRapido"
                                     id="kiosco-enter-hint"
-                                    class="text-[11px] font-medium text-[#006A6A] dark:text-[#9FF1F0] flex items-center gap-1.5"
+                                    class="text-[11px] font-medium text-sky-700 dark:text-sky-300 flex items-center gap-1.5"
                                 >
-                                    <kbd class="px-1.5 py-0.5 rounded bg-[#9FF1F0]/60 dark:bg-[#006A6A]/35 font-mono text-[10px] font-bold">Enter</kbd>
+                                    <kbd class="px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-500/20 font-mono text-[10px] font-bold">Enter</kbd>
                                     <span class="truncate">Marcar presente a {{ candidatoEnterRapido.nombre }}</span>
                                 </p>
 
@@ -1528,7 +1973,7 @@ const desbloquear = () => {
                                 <!-- Aviso compacto si hay opciones avanzadas activas estando colapsado -->
                                 <div
                                     v-if="!mostrarOpcionesAvanzadas && tieneOpcionesActivas"
-                                    class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#E6F8F7] dark:bg-[#006A6A]/20 border border-[#8CDDDD] dark:border-[#67B8B8]/30 text-xs text-[#004F50] dark:text-[#9FF1F0]"
+                                    class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-sky-50/80 dark:bg-sky-500/10 border border-sky-200/80 dark:border-sky-500/25 text-xs text-sky-900 dark:text-sky-200"
                                 >
                                     <div class="flex flex-wrap items-center gap-2 min-w-0">
                                         <span v-if="eventoForzadoNombre" class="font-bold truncate">
@@ -1540,7 +1985,7 @@ const desbloquear = () => {
                                     </div>
                                     <button
                                         type="button"
-                                        class="text-[#006A6A] dark:text-[#9FF1F0] font-bold underline text-[11px] cursor-pointer shrink-0"
+                                        class="text-sky-700 dark:text-sky-300 font-bold underline text-[11px] cursor-pointer shrink-0"
                                         @click="eventoId = ''; notaManual = ''"
                                     >
                                         Restablecer
@@ -1650,12 +2095,12 @@ const desbloquear = () => {
                                             class="w-11 h-11 rounded-xl overflow-hidden shrink-0 flex items-center justify-center ring-1 ring-black/10 dark:ring-white/10"
                                             :class="
                                                 sujeto.foto_url
-                                                    ? 'bg-[#F5EFE4] dark:bg-[#2B211B]'
+                                                    ? 'bg-slate-100 dark:bg-slate-800'
                                                     : sujeto.tipo_sujeto === 'Alumno'
-                                                      ? 'bg-[#E6F8F7] dark:bg-[#006A6A]/25 text-[#004F50] dark:text-[#9FF1F0]'
+                                                      ? 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300'
                                                       : sujeto.tipo_sujeto === 'Tutor'
-                                                        ? 'bg-[#FFEEDA] dark:bg-[#D99B26]/20 text-[#604100] dark:text-[#FFDEAE]'
-                                                        : 'bg-[#F5EFE4] dark:bg-[#2B211B] text-[#59413D] dark:text-[#DDD0C7]'
+                                                        ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
                                             "
                                         >
                                             <img
@@ -1675,18 +2120,18 @@ const desbloquear = () => {
                                                     {{ sujeto.nombre }}
                                                 </p>
                                             </div>
-                                            <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[#59413D] dark:text-[#CBBAB2]">
-                                                <span class="font-mono font-bold text-[#006A6A] dark:text-[#9FF1F0]">
+                                            <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                                                <span class="font-mono font-bold text-sky-700 dark:text-sky-400">
                                                     {{ sujeto.identificador_qr }}
                                                 </span>
-                                                <span class="px-1.5 py-0.5 rounded bg-[#F5EFE4] dark:bg-[#2B211B] text-[#59413D] dark:text-[#DDD0C7] font-semibold text-[10px]">
+                                                <span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold text-[10px]">
                                                     {{ sujeto.tipo_sujeto }}
                                                 </span>
                                                 <span class="truncate">{{ sujeto.grupo || sujeto.subtitulo }}</span>
                                             </div>
                                             <p
                                                 v-if="sujeto.convocado_hoy_evento && !sujeto.asistio_hoy"
-                                                class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#E6F8F7] dark:bg-[#006A6A]/25 text-[#004F50] dark:text-[#9FF1F0] text-[10px] font-bold"
+                                                class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[10px] font-bold"
                                             >
                                                 <AppIcon name="calendar" size="w-3 h-3" />
                                                 <span class="truncate">Convocado: {{ sujeto.convocado_hoy_evento }}</span>
@@ -1796,10 +2241,17 @@ const desbloquear = () => {
                                 :class="claseEstadoVisor"
                                 @click="enfocarLectorUsb"
                             >
-                                <div class="kiosk-reticle-corner top-3 left-3 border-t-2 border-l-2 rounded-tl-xl" :class="colorEsquinasVisor"></div>
-                                <div class="kiosk-reticle-corner top-3 right-3 border-t-2 border-r-2 rounded-tr-xl" :class="colorEsquinasVisor"></div>
-                                <div class="kiosk-reticle-corner bottom-3 left-3 border-b-2 border-l-2 rounded-bl-xl" :class="colorEsquinasVisor"></div>
-                                <div class="kiosk-reticle-corner bottom-3 right-3 border-b-2 border-r-2 rounded-br-xl" :class="colorEsquinasVisor"></div>
+                                <div class="kiosk-reticle-corner top-3 left-3 border-t-2 border-l-2" :class="colorEsquinasVisor"></div>
+                                <div class="kiosk-reticle-corner top-3 right-3 border-t-2 border-r-2" :class="colorEsquinasVisor"></div>
+                                <div class="kiosk-reticle-corner bottom-3 left-3 border-b-2 border-l-2" :class="colorEsquinasVisor"></div>
+                                <div class="kiosk-reticle-corner bottom-3 right-3 border-b-2 border-r-2" :class="colorEsquinasVisor"></div>
+                                <div
+                                    v-if="ultimoResultado"
+                                    :key="`adm-flash-${resultadoKey}`"
+                                    class="kiosk-flash-wave"
+                                    :style="flashWaveStyle"
+                                    aria-hidden="true"
+                                ></div>
 
                                 <input
                                     id="kiosco-usb-hid"
@@ -1817,14 +2269,14 @@ const desbloquear = () => {
 
                                 <div class="flex items-center justify-between gap-2 text-xs text-slate-300 relative z-10">
                                     <span class="inline-flex items-center gap-2 font-bold uppercase tracking-wider text-[11px]">
-                                        <AppIcon name="barcode" size="w-4 h-4 text-[#9FF1F0]" />
+                                        <AppIcon name="barcode" size="w-4 h-4 text-sky-400" />
                                         <span>Captura USB automática</span>
                                     </span>
                                     <span
                                         class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border"
                                         :class="
                                             procesando
-                                                ? 'bg-[#006A6A]/35 text-[#9FF1F0] border-[#67B8B8]/45'
+                                                ? 'bg-sky-500/20 text-sky-200 border-sky-400/40'
                                                 : usbEnfocado
                                                   ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35'
                                                   : 'bg-white/10 text-slate-300 border-white/15'
@@ -1837,12 +2289,27 @@ const desbloquear = () => {
                                 <div class="my-6 flex-1 flex items-center justify-center relative z-10">
                                     <Transition name="kiosk-state" mode="out-in">
                                         <div v-if="!ultimoResultado" key="adm-idle" class="text-center space-y-4 max-w-md mx-auto">
-                                            <div class="w-20 h-20 rounded-3xl bg-[#006A6A]/25 border border-[#67B8B8]/40 text-[#9FF1F0] flex items-center justify-center mx-auto">
-                                                <AppIcon name="qr" size="w-10 h-10" />
+                                            <div class="relative w-20 h-20 mx-auto flex items-center justify-center">
+                                                <span v-if="usbEnfocado && !procesando" class="kiosk-sonar-ring" aria-hidden="true"></span>
+                                                <span v-if="usbEnfocado && !procesando" class="kiosk-sonar-ring kiosk-sonar-ring-delayed" aria-hidden="true"></span>
+                                                <div class="kiosk-qr-orb w-20 h-20 rounded-3xl bg-sky-500/15 border border-sky-400/35 text-sky-300 flex items-center justify-center">
+                                                    <svg
+                                                        v-if="procesando"
+                                                        class="w-9 h-9 animate-spin text-sky-300"
+                                                        viewBox="0 0 24 24"
+                                                        fill="none"
+                                                        aria-hidden="true"
+                                                    >
+                                                        <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity="0.25" stroke-width="2.5" />
+                                                        <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
+                                                    </svg>
+                                                    <AppIcon v-else name="qr" size="w-10 h-10" />
+                                                    <div v-if="usbEnfocado && !procesando" class="kiosk-qr-laser" aria-hidden="true"></div>
+                                                </div>
                                             </div>
                                             <div>
                                                 <h2 class="font-display font-black text-2xl sm:text-3xl text-white tracking-tight">
-                                                    Acerque su credencial QR
+                                                    {{ procesando ? 'Validando firma...' : 'Acerque su credencial QR' }}
                                                 </h2>
                                                 <p class="text-xs sm:text-sm text-slate-300 mt-2 leading-relaxed">
                                                     El lector óptico USB registra automáticamente la entrada y detecta las juntas convocadas a padres.
@@ -1858,20 +2325,23 @@ const desbloquear = () => {
                                         >
                                             <div class="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
                                                 <div class="relative shrink-0">
-                                                    <div class="w-20 h-20 rounded-2xl overflow-hidden bg-slate-800 border-2 border-white/20 flex items-center justify-center">
+                                                    <div
+                                                        class="w-20 h-20 rounded-2xl overflow-hidden bg-slate-800 border-2 flex items-center justify-center transition-all"
+                                                        :class="ringAvatarResultado"
+                                                    >
                                                         <img
                                                             v-if="ultimoResultado.foto_url"
                                                             :src="ultimoResultado.foto_url"
                                                             :alt="ultimoResultado.persona || 'Titular'"
                                                             class="w-full h-full object-cover"
                                                         />
-                                                        <span v-else class="font-display font-black text-2xl text-[#9FF1F0]">
+                                                        <span v-else class="font-display font-black text-2xl text-sky-300">
                                                             {{ ultimoResultado.persona?.charAt(0)?.toUpperCase() || '!' }}
                                                         </span>
                                                     </div>
 
                                                     <span
-                                                        class="absolute -bottom-2 -right-2 w-8 h-8 rounded-full flex items-center justify-center border-2 border-[#0b1628] shadow-md"
+                                                        class="kiosk-badge-pop absolute -bottom-2 -right-2 w-8 h-8 rounded-full flex items-center justify-center border-2 border-[#0b1628] shadow-md"
                                                         :class="
                                                             ultimoResultado.status === 'success'
                                                                 ? 'bg-emerald-500 text-white'
@@ -1900,7 +2370,7 @@ const desbloquear = () => {
 
                                                 <div class="min-w-0 flex-1 space-y-1">
                                                     <p
-                                                        class="text-[11px] font-black uppercase tracking-widest"
+                                                        class="kiosk-stagger-1 text-[11px] font-black uppercase tracking-widest"
                                                         :class="
                                                             ultimoResultado.status === 'success'
                                                                 ? 'text-emerald-300'
@@ -1913,21 +2383,21 @@ const desbloquear = () => {
                                                     </p>
                                                     <h2
                                                         v-if="ultimoResultado.persona"
-                                                        class="font-display font-black text-xl sm:text-2xl text-white uppercase leading-tight break-words"
+                                                        class="kiosk-stagger-2 font-display font-black text-xl sm:text-2xl text-white uppercase leading-tight break-words"
                                                     >
                                                         {{ ultimoResultado.persona }}
                                                     </h2>
-                                                    <p class="text-xs sm:text-sm text-slate-200 font-medium">
+                                                    <p class="kiosk-stagger-3 text-xs sm:text-sm text-slate-200 font-medium">
                                                         {{ ultimoResultado.msg }}
                                                     </p>
                                                     <div
                                                         v-if="ultimoResultado.rol || ultimoResultado.identificador || ultimoResultado.hora || ultimoResultado.evento_nombre"
-                                                        class="pt-1 flex flex-wrap items-center justify-center sm:justify-start gap-2 text-[11px] font-mono text-slate-300"
+                                                        class="kiosk-stagger-4 pt-1 flex flex-wrap items-center justify-center sm:justify-start gap-2 text-[11px] font-mono text-slate-300"
                                                     >
                                                         <span v-if="ultimoResultado.rol" class="px-2 py-0.5 rounded bg-white/10">
                                                             {{ ultimoResultado.rol }}
                                                         </span>
-                                                        <span v-if="ultimoResultado.identificador" class="px-2 py-0.5 rounded bg-[#006A6A]/35 text-[#9FF1F0]">
+                                                        <span v-if="ultimoResultado.identificador" class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-200">
                                                             ID: {{ ultimoResultado.identificador }}
                                                         </span>
                                                         <span v-if="ultimoResultado.hora" class="tabular-nums text-emerald-300 font-bold">
@@ -1964,7 +2434,7 @@ const desbloquear = () => {
                                     <button
                                         v-if="ultimoResultado"
                                         type="button"
-                                        class="text-[#9FF1F0] hover:text-white font-bold underline cursor-pointer"
+                                        class="text-sky-300 hover:text-white font-bold underline cursor-pointer"
                                         @click.stop="limpiarResultadoVisor"
                                     >
                                         Listo para siguiente
@@ -1974,12 +2444,12 @@ const desbloquear = () => {
 
                             <!-- Cámara Web para Dirección -->
                             <div v-if="modoLectura === 'CAMARA'" class="kiosk-visor p-5 space-y-3" :class="claseEstadoVisor">
-                                <div class="flex items-center justify-between text-xs font-bold text-[#F5EFE4]">
+                                <div class="flex items-center justify-between text-xs font-bold text-slate-200">
                                     <span class="inline-flex items-center gap-2">
-                                        <AppIcon name="camera" size="w-4 h-4 text-[#9FF1F0]" />
+                                        <AppIcon name="camera" size="w-4 h-4 text-sky-400" />
                                         <span>Escáner por cámara web (enfoque el QR al centro)</span>
                                     </span>
-                                    <span v-if="iniciandoCamara" class="text-[#9FF1F0]">Iniciando cámara...</span>
+                                    <span v-if="iniciandoCamara" class="text-sky-300">Iniciando cámara...</span>
                                     <span v-else-if="camaraActiva" class="text-emerald-300">Cámara activa</span>
                                 </div>
 
@@ -2027,7 +2497,7 @@ const desbloquear = () => {
                                 </div>
                                 <Link
                                     href="/historial"
-                                    class="text-xs font-bold text-[#006A6A] dark:text-[#9FF1F0] hover:underline inline-flex items-center gap-1 shrink-0"
+                                    class="text-xs font-bold text-sky-700 dark:text-sky-400 hover:underline inline-flex items-center gap-1 shrink-0"
                                 >
                                     <span>Historial</span>
                                     <AppIcon name="arrow-right" size="w-3.5 h-3.5" />
@@ -2079,7 +2549,7 @@ const desbloquear = () => {
                                             :alt="reg.persona"
                                             class="w-full h-full object-cover"
                                         />
-                                        <span v-else class="font-display font-black text-xs text-[#006A6A] dark:text-[#9FF1F0]">
+                                        <span v-else class="font-display font-black text-xs text-sky-600 dark:text-sky-400">
                                             {{ reg.persona?.charAt(0)?.toUpperCase() || 'A' }}
                                         </span>
                                     </div>
@@ -2094,8 +2564,8 @@ const desbloquear = () => {
                                                 class="px-1.5 py-0.5 rounded text-[10px] font-bold"
                                                 :class="
                                                     reg.modo === 'MANUAL'
-                                                        ? 'bg-[#F5EFE4] dark:bg-[#2B211B] text-[#59413D] dark:text-[#DDD0C7]'
-                                                        : 'bg-[#E6F8F7] dark:bg-[#006A6A]/25 text-[#004F50] dark:text-[#9FF1F0]'
+                                                        ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                                                        : 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300'
                                                 "
                                             >
                                                 {{ reg.modo }}
@@ -2178,5 +2648,19 @@ const desbloquear = () => {
                 </div>
             </div>
         </Transition>
+
+        <ConfirmDialog
+            :show="modalCerrarSesion"
+            title="¿Cerrar sesión de kiosco?"
+            description="Se detendrá el lector y cerrarás la sesión activa del terminal de pase de lista."
+            confirm-text="Sí, cerrar sesión"
+            cancel-text="Cancelar"
+            loading-text="Cerrando..."
+            :loading="cerrandoSesionOperador"
+            variant="danger"
+            icon="power"
+            @confirm="confirmarCerrarSesionOperador"
+            @cancel="modalCerrarSesion = false"
+        />
     </div>
 </template>

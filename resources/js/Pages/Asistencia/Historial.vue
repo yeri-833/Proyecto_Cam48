@@ -1,8 +1,10 @@
 <script setup>
 import { Head, Link, router } from '@inertiajs/vue3';
-import { computed, ref, watch } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import AppIcon from '@/Components/AppIcon.vue';
+import BeadDownloadButton from '@/Components/BeadDownloadButton.vue';
 import Pagination from '@/Components/Pagination.vue';
+import SkeletonLoader from '@/Components/SkeletonLoader.vue';
 import { useCountUp } from '@/composables/useCountUp';
 import AppShell from '@/Layouts/AppShell.vue';
 
@@ -36,7 +38,12 @@ const props = defineProps({
 const fecha = ref(props.fechaFiltro);
 const busqueda = ref(props.busquedaActual);
 const rol = ref(props.rolActual);
+const cargandoHistorial = ref(false);
 let debounce = null;
+
+onUnmounted(() => {
+    if (debounce) clearTimeout(debounce);
+});
 
 const totalAnimado = useCountUp(() => props.estadisticas?.total ?? 0, 300);
 const alumnosAnimado = useCountUp(() => props.estadisticas?.Alumno ?? 0, 300);
@@ -89,7 +96,17 @@ const aplicarFiltros = () => {
             rol: rol.value,
             ...(busqueda.value.trim() !== '' ? { busqueda: busqueda.value.trim() } : {}),
         },
-        { preserveState: true, preserveScroll: true, replace: true }
+        {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+            onStart: () => {
+                cargandoHistorial.value = true;
+            },
+            onFinish: () => {
+                cargandoHistorial.value = false;
+            },
+        }
     );
 };
 
@@ -135,8 +152,8 @@ const urlExportarCsv = () => {
             <div class="p-4 sm:p-6 md:p-8 max-w-7xl mx-auto space-y-6">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
-                        <h1 class="font-display font-black text-2xl sm:text-3xl text-slate-900 dark:text-white tracking-tight text-balance">
-                            Historial de <span class="text-gradient-primary">Asistencias</span>
+                        <h1 class="font-display font-semibold text-xl sm:text-2xl text-slate-900 dark:text-white tracking-tight text-balance">
+                            Historial de Asistencias
                         </h1>
                         <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
                             {{ fechaLegible }} · Consulta por jornada escolar y exportación CSV.
@@ -147,10 +164,14 @@ const urlExportarCsv = () => {
                             <AppIcon name="chart-bar" size="w-4 h-4" />
                             <span>Estadísticas</span>
                         </Link>
-                        <a :href="urlExportarCsv()" class="btn-premium text-xs">
-                            <AppIcon name="download" size="w-4 h-4" />
-                            <span>Exportar CSV</span>
-                        </a>
+                        <BeadDownloadButton
+                            :href="urlExportarCsv()"
+                            :filename="`historial_asistencias_${fecha}.csv`"
+                            label="Exportar CSV"
+                            done-label="CSV listo"
+                            accent="emerald"
+                            size="sm"
+                        />
                     </div>
                 </div>
 
@@ -159,14 +180,14 @@ const urlExportarCsv = () => {
                     <button
                         type="button"
                         class="premium-card-static p-4 text-left transition-[border-color,transform] active:scale-[0.99] cursor-pointer"
-                        :class="rol === 'Todos' ? 'ring-2 ring-[#006A6A]/40 border-[#1F7A7A] dark:border-[#67B8B8]/60' : 'hover:border-[#67B8B8] dark:hover:border-[#67B8B8]/40'"
+                        :class="rol === 'Todos' ? 'ring-2 ring-sky-500/40 border-sky-400 dark:border-sky-500/60' : 'hover:border-sky-300 dark:hover:border-sky-500/40'"
                         @click="rol = 'Todos'"
                     >
-                        <p class="text-[11px] font-bold uppercase tracking-wider text-[#59413D] dark:text-[#CBBAB2]">Total del día</p>
-                        <p class="font-display font-black text-2xl sm:text-3xl text-[#006A6A] dark:text-[#9FF1F0] tabular-nums mt-1">
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total del día</p>
+                        <p class="font-display font-black text-2xl sm:text-3xl text-sky-600 dark:text-sky-400 tabular-nums mt-1">
                             {{ totalAnimado }}
                         </p>
-                        <p class="text-[11px] text-[#59413D] dark:text-[#CBBAB2] mt-1">Ver todos los perfiles</p>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Ver todos los perfiles</p>
                     </button>
 
                     <button
@@ -313,7 +334,7 @@ const urlExportarCsv = () => {
                                     <th>Detalle / Junta</th>
                                 </tr>
                             </thead>
-                            <tbody>
+                            <TransitionGroup name="list-row" tag="tbody">
                                 <tr v-for="reg in registros.data" :key="reg.id">
                                     <td class="font-mono font-bold text-xs text-emerald-700 dark:text-emerald-400 tabular-nums">
                                         {{ reg.hora_escolar }}
@@ -323,10 +344,10 @@ const urlExportarCsv = () => {
                                             {{ reg.rol }}
                                         </span>
                                     </td>
-                                    <td class="font-mono text-xs text-[#006A6A] dark:text-[#9FF1F0] font-bold">
+                                    <td class="font-mono text-xs text-sky-700 dark:text-sky-400 font-bold">
                                         {{ reg.identificador }}
                                     </td>
-                                    <td class="font-bold text-xs uppercase text-[#231A14] dark:text-[#FFF8F5]">
+                                    <td class="font-bold text-xs uppercase text-slate-800 dark:text-slate-100">
                                         {{ reg.nombre_completo }}
                                     </td>
                                     <td>
@@ -334,8 +355,8 @@ const urlExportarCsv = () => {
                                             class="px-2 py-0.5 rounded-md text-[10px] font-bold"
                                             :class="
                                                 reg.modo_registro === 'MANUAL'
-                                                    ? 'bg-[#F5EFE4] dark:bg-[#2B211B] text-[#59413D] dark:text-[#DDD0C7]'
-                                                    : 'bg-[#E6F8F7] dark:bg-[#006A6A]/25 text-[#004F50] dark:text-[#9FF1F0]'
+                                                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                                                    : 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300'
                                             "
                                         >
                                             {{ reg.modo_registro }}
@@ -352,7 +373,7 @@ const urlExportarCsv = () => {
                                         <span v-else>{{ reg.alumno_relacionado || 'Pase diario' }}</span>
                                     </td>
                                 </tr>
-                                <tr v-if="registros.data.length === 0">
+                                <tr v-if="registros.data.length === 0" key="empty-historial">
                                     <td colspan="6" class="py-12 text-center">
                                         <p class="font-bold text-sm text-slate-700 dark:text-slate-200">
                                             Sin asistencias para esta fecha y filtros
@@ -372,11 +393,12 @@ const urlExportarCsv = () => {
                                         </div>
                                     </td>
                                 </tr>
-                            </tbody>
+                            </TransitionGroup>
                         </table>
+                        <SkeletonLoader :show="cargandoHistorial" variant="table" :rows="4" :delay-ms="150" />
                     </div>
 
-                    <div class="md:hidden divide-y divide-slate-200/70 dark:divide-white/[0.06]">
+                    <div v-auto-animate class="md:hidden divide-y divide-slate-200/70 dark:divide-white/[0.06]">
                         <article v-for="reg in registros.data" :key="reg.id" class="p-4 space-y-2">
                             <div class="flex items-center justify-between gap-2">
                                 <div class="flex items-center gap-1.5">
@@ -391,7 +413,7 @@ const urlExportarCsv = () => {
                             </div>
                             <p class="font-bold text-sm uppercase text-slate-900 dark:text-white">{{ reg.nombre_completo }}</p>
                             <p class="text-xs text-slate-500 dark:text-slate-400">
-                                ID: <span class="font-mono font-bold text-[#006A6A] dark:text-[#9FF1F0]">{{ reg.identificador }}</span>
+                                ID: <span class="font-mono font-bold text-sky-700 dark:text-sky-400">{{ reg.identificador }}</span>
                                 <template v-if="reg.evento"> · Junta: <strong class="text-emerald-700 dark:text-emerald-300">{{ reg.evento }}</strong></template>
                                 <template v-else-if="reg.alumno_relacionado"> · {{ reg.alumno_relacionado }}</template>
                             </p>

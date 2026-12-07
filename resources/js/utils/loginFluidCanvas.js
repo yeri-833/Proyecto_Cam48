@@ -1,11 +1,11 @@
 /**
  * Motor Canvas 2D ligero (60 fps, sin dependencias externas) para el panel visual
- * del Login institucional de FamilyLock CAM #48 Tonalpouhqui.
+ * del Login institucional de FamilyLock CAM #48.
  *
- * Paleta Códice Tonalpouhqui: base profunda en Tinta Códice (#1A130F / #231A14),
- * velos orgánicos en Turquesa Jade (#1F7A7A), Terracota Códice (#B83B2A),
- * Ocre Tonalli (#D99B26) y destello sutil Azul Cobalto (#266596), con respuesta
- * suave al puntero y soporte automático para `prefers-reduced-motion`.
+ * Paleta institucional: base profunda Navy (#071326 / #0d213d),
+ * velos orgánicos en Azul Sky (#009FE3), Cerulean (#0284C7), acento Magenta (#A64B9D)
+ * y destello Sky claro (#38BDF8), con respuesta suave al puntero y soporte automático
+ * para `prefers-reduced-motion`.
  */
 
 import { prefersReducedMotion } from '@/utils/motionEngine';
@@ -37,14 +37,10 @@ export function mountLoginFluidCanvas(canvasEl, containerEl) {
     };
 
     const orbs = [
-        // Turquesa Jade (calma y claridad)
-        { bx: 0.24, by: 0.28, r: 0.56, speedX: 0.2, speedY: 0.16, phase: 0.4, color: [31, 122, 122], alpha: 0.56 },
-        // Terracota Códice (identidad cálida)
-        { bx: 0.78, by: 0.3, r: 0.5, speedX: 0.16, speedY: 0.22, phase: 2.0, color: [184, 59, 42], alpha: 0.38 },
-        // Ocre Tonalli (calidez solar)
-        { bx: 0.68, by: 0.68, r: 0.44, speedX: 0.23, speedY: 0.17, phase: 3.7, color: [217, 155, 38], alpha: 0.24 },
-        // Azul Cobalto (profundidad secundaria)
-        { bx: 0.3, by: 0.72, r: 0.52, speedX: 0.18, speedY: 0.15, phase: 5.1, color: [38, 101, 150], alpha: 0.32 },
+        { bx: 0.24, by: 0.28, r: 0.56, speedX: 0.2, speedY: 0.16, phase: 0.4, color: [0, 159, 227], alpha: 0.52 },
+        { bx: 0.78, by: 0.3, r: 0.5, speedX: 0.16, speedY: 0.22, phase: 2.0, color: [2, 132, 199], alpha: 0.42 },
+        { bx: 0.68, by: 0.68, r: 0.44, speedX: 0.23, speedY: 0.17, phase: 3.7, color: [166, 75, 157], alpha: 0.28 },
+        { bx: 0.3, by: 0.72, r: 0.52, speedX: 0.18, speedY: 0.15, phase: 5.1, color: [56, 189, 248], alpha: 0.24 },
     ];
 
     const resize = () => {
@@ -64,15 +60,15 @@ export function mountLoginFluidCanvas(canvasEl, containerEl) {
         pointer.y += (pointer.ty - pointer.y) * 0.06;
         pointer.energy += ((pointer.active ? 1 : 0) - pointer.energy) * 0.05;
 
-        // 1. Base cálida profunda Tinta Códice -> Turquesa nocturno
+        // 1. Base Navy profunda institucional
         const bgGrad = ctx.createLinearGradient(0, 0, width * 0.85, height);
-        bgGrad.addColorStop(0, '#18120E');
-        bgGrad.addColorStop(0.5, '#1D1815');
-        bgGrad.addColorStop(1, '#121D1D');
+        bgGrad.addColorStop(0, '#071326');
+        bgGrad.addColorStop(0.5, '#0d213d');
+        bgGrad.addColorStop(1, '#091529');
         ctx.fillStyle = bgGrad;
         ctx.fillRect(0, 0, width, height);
 
-        // 2. Velos fluidos orgánicos en paleta Códice
+        // 2. Velos fluidos orgánicos en paleta Sky / Navy / Magenta
         ctx.save();
         ctx.globalCompositeOperation = 'screen';
         const minDim = Math.min(width, height);
@@ -89,73 +85,42 @@ export function mountLoginFluidCanvas(canvasEl, containerEl) {
             const cy = (orb.by + driftY + pullY) * height;
             const radius = orb.r * minDim * (1 + 0.06 * Math.sin(t * 1.4 + orb.phase));
 
-            const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
             const [r, g, b] = orb.color;
-            grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${orb.alpha})`);
-            grad.addColorStop(0.55, `rgba(${r}, ${g}, ${b}, ${orb.alpha * 0.34})`);
+            const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+            grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${orb.alpha.toFixed(3)})`);
+            grad.addColorStop(0.55, `rgba(${r}, ${g}, ${b}, ${(orb.alpha * 0.35).toFixed(3)})`);
             grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
 
             ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.fillRect(0, 0, width, height);
         }
 
-        // Destello reactivo suave en Turquesa claro / Ocre siguiendo al puntero
-        if (pointer.energy > 0.02) {
-            const px = pointer.x * width;
-            const py = pointer.y * height;
-            const pr = minDim * 0.42;
-            const pGrad = ctx.createRadialGradient(px, py, 0, px, py, pr);
-            pGrad.addColorStop(0, `rgba(159, 241, 240, ${0.2 * pointer.energy})`);
-            pGrad.addColorStop(0.5, `rgba(217, 155, 38, ${0.09 * pointer.energy})`);
-            pGrad.addColorStop(1, 'rgba(31, 122, 122, 0)');
-            ctx.fillStyle = pGrad;
-            ctx.beginPath();
-            ctx.arc(px, py, pr, 0, Math.PI * 2);
-            ctx.fill();
-        }
-        ctx.restore();
-
-        // 3. Ondas sedosas vectoriales sutiles (Ocre Tonalli + Turquesa Jade)
-        ctx.save();
-        for (let w = 0; w < 4; w += 1) {
-            const baseY = height * (0.28 + w * 0.14);
-            const amp = 22 + w * 9 + pointer.energy * 12;
-            const freq = 0.0042 + w * 0.0008;
-            const phase = t * (1.25 + w * 0.25) + w * 1.6;
+        // 3. Ondas sutiles horizontales
+        const waveCount = 3;
+        for (let w = 0; w < waveCount; w += 1) {
+            const baseY = height * (0.28 + w * 0.18);
+            const amp = 18 + w * 8;
+            const freq = 0.0042 + w * 0.0009;
+            const phase = t * (1.25 - w * 0.2) + w * 1.6;
 
             ctx.beginPath();
-            for (let x = -20; x <= width + 20; x += 14) {
-                const normX = x / width;
-                const pointerRipple =
-                    Math.exp(-Math.pow((normX - pointer.x) * 3.2, 2)) *
-                    (pointer.y - 0.5) *
-                    48 *
-                    pointer.energy;
+            for (let x = 0; x <= width; x += 24) {
                 const y =
                     baseY +
                     Math.sin(x * freq + phase) * amp +
-                    Math.cos(x * freq * 0.55 - phase * 0.7) * (amp * 0.45) +
-                    pointerRipple;
-
-                if (x === -20) {
+                    Math.cos(x * freq * 0.6 - phase * 0.8) * (amp * 0.45);
+                if (x === 0) {
                     ctx.moveTo(x, y);
                 } else {
                     ctx.lineTo(x, y);
                 }
             }
 
-            const lineGrad = ctx.createLinearGradient(0, baseY - amp, width, baseY + amp);
-            if (w === 1 || w === 3) {
-                lineGrad.addColorStop(0, 'rgba(222, 160, 43, 0.02)');
-                lineGrad.addColorStop(0.5, 'rgba(222, 160, 43, 0.26)');
-                lineGrad.addColorStop(1, 'rgba(222, 160, 43, 0.02)');
-            } else {
-                lineGrad.addColorStop(0, 'rgba(159, 241, 240, 0.02)');
-                lineGrad.addColorStop(0.5, `rgba(159, 241, 240, ${0.2 - w * 0.03})`);
-                lineGrad.addColorStop(1, 'rgba(159, 241, 240, 0.02)');
-            }
+            const lineGrad = ctx.createLinearGradient(0, baseY, width, baseY);
+            lineGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+            lineGrad.addColorStop(0.35, `rgba(125, 211, 252, ${(0.18 - w * 0.04).toFixed(3)})`);
+            lineGrad.addColorStop(0.7, `rgba(56, 189, 248, ${(0.14 - w * 0.03).toFixed(3)})`);
+            lineGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
 
             ctx.strokeStyle = lineGrad;
             ctx.lineWidth = w === 0 ? 1.5 : 1.1;
@@ -163,11 +128,11 @@ export function mountLoginFluidCanvas(canvasEl, containerEl) {
         }
         ctx.restore();
 
-        // 4. Viñeta inferior en Tinta Códice para contraste WCAG AAA del texto Papel Amate
+        // 4. Viñeta inferior en Navy profundo para contraste WCAG AAA del texto blanco
         const vignette = ctx.createLinearGradient(0, height * 0.4, 0, height);
-        vignette.addColorStop(0, 'rgba(24, 18, 14, 0)');
-        vignette.addColorStop(0.58, 'rgba(24, 18, 14, 0.52)');
-        vignette.addColorStop(1, 'rgba(24, 18, 14, 0.9)');
+        vignette.addColorStop(0, 'rgba(7, 19, 38, 0)');
+        vignette.addColorStop(0.58, 'rgba(7, 19, 38, 0.55)');
+        vignette.addColorStop(1, 'rgba(7, 19, 38, 0.92)');
         ctx.fillStyle = vignette;
         ctx.fillRect(0, 0, width, height);
     };

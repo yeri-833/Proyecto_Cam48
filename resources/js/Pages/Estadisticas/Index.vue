@@ -1,5 +1,5 @@
 <script setup>
-import { Head, router } from '@inertiajs/vue3';
+import { Head, router, usePage } from '@inertiajs/vue3';
 import {
     ArcElement,
     BarElement,
@@ -10,10 +10,15 @@ import {
     Title,
     Tooltip,
 } from 'chart.js';
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { Bar, Doughnut } from 'vue-chartjs';
 import AppIcon from '@/Components/AppIcon.vue';
+import BeadDownloadButton from '@/Components/BeadDownloadButton.vue';
+import ReporteEjecutivoPrint from '@/Components/ReporteEjecutivoPrint.vue';
+import SpotlightCard from '@/Components/SpotlightCard.vue';
 import AppShell from '@/Layouts/AppShell.vue';
+import { prefersReducedMotion } from '@/utils/motionEngine';
+import { capturarGraficaConFondoBlanco, generarExcelEjecutivo } from '@/utils/reportesEstadisticas';
 
 ChartJS.register(Title, Tooltip, Legend, BarElement, CategoryScale, LinearScale, ArcElement);
 
@@ -110,276 +115,320 @@ const etiquetaPeriodo = computed(() => {
     return 'últimas 7 jornadas con actividad';
 });
 
-// Gráfica 1: Barras (Accesos Registrados por Jornada)
+const page = usePage();
+const usuarioEmisor = computed(() => page.props.auth?.user ?? { name: 'Dirección Escolar', role: 'Director' });
+const barChartRef = ref(null);
+const doughnutChartRef = ref(null);
+const rolEnFoco = ref(null);
+const pdfBarImg = ref('');
+const pdfDoughnutImg = ref('');
+const pdfFolio = ref('');
+const pdfFechaEmision = ref('');
+let barAnimacionInicialLista = false;
+let barraActivaIdx = -1;
+
+const coloresRol = {
+    Alumnos: '#009FE3',
+    Personal: '#A64B9D',
+    Tutores: '#f59e0b',
+};
+
+const limpiarHoverBarras = () => {
+    if (barraActivaIdx === -1) return;
+    barraActivaIdx = -1;
+    barChartRef.value?.chart?.update('active');
+};
+
+const limpiarHoverDona = () => {
+    rolEnFoco.value = null;
+};
+
+// Gráfica 1: Barras (Accesos Registrados por Jornada) con entrada en cascada y enfoque interactivo
 const barData = computed(() => ({
     labels: props.graficaDias.map((d) => d.dia),
     datasets: [
         {
             label: 'Accesos Registrados',
             data: props.graficaDias.map((d) => d.total),
-            backgroundColor: '#1F7A7A',
-            hoverBackgroundColor: '#006A6A',
-            borderRadius: { topLeft: 8, topRight: 8, bottomLeft: 0, bottomRight: 0 },
+            backgroundColor: (ctx) => {
+                if (barraActivaIdx === -1) return '#009FE3';
+                return ctx.dataIndex === barraActivaIdx ? '#006894' : 'rgba(0, 159, 227, 0.28)';
+            },
+            hoverBackgroundColor: '#006894',
+            borderRadius: { topLeft: 10, topRight: 10, bottomLeft: 0, bottomRight: 0 },
+            borderSkipped: 'bottom',
             borderWidth: 0,
-            maxBarThickness: 48,
+            maxBarThickness: 46,
         },
     ],
 }));
 
-const barOptions = computed(() => ({
-    responsive: true,
-    maintainAspectRatio: false,
-    animation: {
-        duration: 600,
-        easing: 'easeOutQuart',
-    },
-    plugins: {
-        legend: { display: false },
-        tooltip: {
-            backgroundColor: isDark.value ? '#211A16' : '#FFFDFB',
-            titleColor: isDark.value ? '#FFF8F5' : '#231A14',
-            bodyColor: isDark.value ? '#DDD0C7' : '#59413D',
-            borderColor: isDark.value ? 'rgba(245, 239, 228, 0.14)' : 'rgba(224, 191, 185, 0.9)',
-            borderWidth: 1,
-            titleFont: { family: 'Segoe UI, system-ui, sans-serif', size: 13, weight: 'bold' },
-            bodyFont: { family: 'Segoe UI, system-ui, sans-serif', size: 12 },
-            padding: 12,
-            cornerRadius: 12,
-            boxPadding: 6,
-            callbacks: {
-                title: (items) => {
-                    const idx = items?.[0]?.dataIndex;
-                    const item = idx !== undefined ? props.graficaDias[idx] : null;
-                    return item ? `${item.dia} (${item.fecha})` : '';
-                },
-                label: (context) => {
-                    const n = context.parsed.y ?? 0;
-                    return ` ${n} ${n === 1 ? 'asistencia registrada' : 'asistencias registradas'}`;
-                },
-            },
-        },
-    },
-    scales: {
-        y: {
-            beginAtZero: true,
-            grid: {
-                color: isDark.value ? 'rgba(245, 239, 228, 0.08)' : 'rgba(140, 113, 108, 0.18)',
-            },
-            border: { display: false },
-            ticks: {
-                font: { family: 'Segoe UI, system-ui, sans-serif', weight: 'bold', size: 11 },
-                color: isDark.value ? '#CBBAB2' : '#745B56',
-                precision: 0,
-            },
-        },
-        x: {
-            grid: { display: false },
-            border: { display: false },
-            ticks: {
-                font: { family: 'Segoe UI, system-ui, sans-serif', weight: '600', size: 11 },
-                color: isDark.value ? '#CBBAB2' : '#745B56',
-            },
-        },
-    },
-}));
-
-// Gráfica 2: Dona (Distribución por Rol en paleta Códice CAM #48)
-const doughnutData = computed(() => {
-    const colores = {
-        Alumnos: '#1F7A7A',
-        Personal: '#B83B2A',
-        Tutores: '#D99B26',
-    };
-
+const barOptions = computed(() => {
+    const sinMovimiento = prefersReducedMotion();
     return {
-        labels: props.graficaRoles.map((r) => r.tipo),
-        datasets: [
-            {
-                data: props.graficaRoles.map((r) => r.total),
-                backgroundColor: props.graficaRoles.map((r) => colores[r.tipo] || '#266596'),
-                hoverOffset: 8,
-                borderWidth: 3,
-                borderColor: isDark.value ? '#211A16' : '#FFFDFB',
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: {
+            mode: 'index',
+            intersect: false,
+        },
+        onHover: (event, elements, chart) => {
+            const canvas = event?.native?.target;
+            if (canvas) {
+                canvas.style.cursor = elements?.length ? 'pointer' : 'default';
+            }
+            const nextIdx = elements?.[0]?.index ?? -1;
+            if (nextIdx !== barraActivaIdx) {
+                barraActivaIdx = nextIdx;
+                chart.update('active');
+            }
+        },
+        animation: sinMovimiento
+            ? false
+            : {
+                  duration: 680,
+                  easing: 'easeOutQuart',
+                  onComplete: () => {
+                      barAnimacionInicialLista = true;
+                  },
+                  delay: (context) => {
+                      if (
+                          context.type === 'data' &&
+                          context.mode === 'default' &&
+                          !barAnimacionInicialLista
+                      ) {
+                          return context.dataIndex * 55;
+                      }
+                      return 0;
+                  },
+              },
+        transitions: {
+            active: {
+                animation: {
+                    duration: sinMovimiento ? 0 : 260,
+                },
             },
-        ],
+            resize: {
+                animation: {
+                    duration: 0,
+                },
+            },
+        },
+        plugins: {
+            legend: { display: false },
+            tooltip: {
+                backgroundColor: isDark.value ? 'rgba(15, 23, 42, 0.96)' : 'rgba(15, 23, 42, 0.94)',
+                titleColor: '#f8fafc',
+                bodyColor: '#e2e8f0',
+                borderColor: 'rgba(255, 255, 255, 0.12)',
+                borderWidth: 1,
+                titleFont: { family: 'Bricolage Grotesque, Onest, system-ui, sans-serif', size: 13, weight: 'bold' },
+                bodyFont: { family: 'Onest, system-ui, sans-serif', size: 12 },
+                padding: 12,
+                cornerRadius: 12,
+                boxPadding: 6,
+                displayColors: true,
+                callbacks: {
+                    title: (items) => {
+                        const idx = items?.[0]?.dataIndex;
+                        const item = idx !== undefined ? props.graficaDias[idx] : null;
+                        return item ? `${item.dia} (${item.fecha})` : '';
+                    },
+                    label: (context) => {
+                        const n = context.parsed.y ?? 0;
+                        return ` ${n} ${n === 1 ? 'asistencia registrada' : 'asistencias registradas'}`;
+                    },
+                },
+            },
+        },
+        scales: {
+            y: {
+                beginAtZero: true,
+                grid: {
+                    color: isDark.value ? 'rgba(255, 255, 255, 0.06)' : 'rgba(148, 163, 184, 0.18)',
+                    tickLength: 0,
+                },
+                border: { display: false, dash: [4, 4] },
+                ticks: {
+                    font: { family: 'JetBrains Mono, ui-monospace, monospace', weight: '600', size: 11 },
+                    color: isDark.value ? '#94a3b8' : '#64748b',
+                    precision: 0,
+                    padding: 8,
+                },
+            },
+            x: {
+                grid: { display: false },
+                border: { display: false },
+                ticks: {
+                    font: { family: 'JetBrains Mono, ui-monospace, monospace', weight: '600', size: 11 },
+                    color: isDark.value ? '#94a3b8' : '#64748b',
+                    padding: 6,
+                },
+            },
+        },
     };
 });
 
-const doughnutOptions = computed(() => ({
-    responsive: true,
-    maintainAspectRatio: false,
-    cutout: '72%',
-    animation: {
-        animateRotate: true,
-        animateScale: false,
-        duration: 360,
-        easing: 'easeOutQuart',
-    },
-    plugins: {
-        legend: {
-            position: 'bottom',
-            labels: {
-                usePointStyle: true,
-                pointStyle: 'circle',
-                padding: 16,
-                font: { family: 'Segoe UI, system-ui, sans-serif', weight: 'bold', size: 12 },
-                color: isDark.value ? '#cbd5e1' : '#475569',
-            },
+// Gráfica 2: Dona (Distribución por Rol) con bordes redondeados, empuje hover y centro reactivo
+const doughnutData = computed(() => ({
+    labels: props.graficaRoles.map((r) => r.tipo),
+    datasets: [
+        {
+            data: props.graficaRoles.map((r) => r.total),
+            backgroundColor: props.graficaRoles.map((r) => coloresRol[r.tipo] || '#94a3b8'),
+            hoverOffset: 10,
+            borderRadius: 8,
+            spacing: 4,
+            borderWidth: 2,
+            borderColor: isDark.value ? '#141A26' : '#ffffff',
         },
-        tooltip: {
-            backgroundColor: isDark.value ? '#0f172a' : '#ffffff',
-            titleColor: isDark.value ? '#f8fafc' : '#0f172a',
-            bodyColor: isDark.value ? '#cbd5e1' : '#475569',
-            borderColor: isDark.value ? 'rgba(255, 255, 255, 0.12)' : 'rgba(15, 23, 42, 0.08)',
-            borderWidth: 1,
-            bodyFont: { family: 'Segoe UI, system-ui, sans-serif', size: 12, weight: 'bold' },
-            padding: 12,
-            cornerRadius: 12,
-            boxPadding: 6,
-            callbacks: {
-                label: (context) => {
-                    const label = context.label || '';
-                    const val = Number(context.raw) || 0;
-                    const total = context.dataset.data.reduce((a, b) => a + (Number(b) || 0), 0);
-                    const pct = total > 0 ? ((val / total) * 100).toFixed(1) : '0.0';
-                    return ` ${label}: ${val} (${pct}%)`;
+    ],
+}));
+
+const doughnutOptions = computed(() => {
+    const sinMovimiento = prefersReducedMotion();
+    return {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '70%',
+        layout: {
+            padding: 8,
+        },
+        onHover: (event, elements) => {
+            const canvas = event?.native?.target;
+            if (canvas) {
+                canvas.style.cursor = elements?.length ? 'pointer' : 'default';
+            }
+            const idx = elements?.[0]?.index;
+            if (idx === undefined) {
+                if (rolEnFoco.value !== null) {
+                    rolEnFoco.value = null;
+                }
+                return;
+            }
+            const item = props.graficaRoles[idx];
+            if (!item) return;
+            if (rolEnFoco.value?.tipo === item.tipo) return;
+            const total = totalRoles.value || 1;
+            const pct = ((Number(item.total) / total) * 100).toFixed(0);
+            rolEnFoco.value = {
+                tipo: item.tipo,
+                total: item.total,
+                porcentaje: `${pct}%`,
+                color: coloresRol[item.tipo] || '#009FE3',
+            };
+        },
+        animation: sinMovimiento
+            ? false
+            : {
+                  animateRotate: true,
+                  animateScale: false,
+                  duration: 780,
+                  easing: 'easeOutQuart',
+              },
+        transitions: {
+            active: {
+                animation: {
+                    duration: sinMovimiento ? 0 : 280,
+                },
+            },
+            resize: {
+                animation: {
+                    duration: 0,
                 },
             },
         },
-    },
-}));
+        plugins: {
+            legend: {
+                position: 'bottom',
+                labels: {
+                    usePointStyle: true,
+                    pointStyle: 'circle',
+                    padding: 16,
+                    font: { family: 'Onest, system-ui, sans-serif', weight: '600', size: 12 },
+                    color: isDark.value ? '#cbd5e1' : '#475569',
+                },
+            },
+            tooltip: {
+                backgroundColor: isDark.value ? 'rgba(15, 23, 42, 0.96)' : 'rgba(15, 23, 42, 0.94)',
+                titleColor: '#f8fafc',
+                bodyColor: '#e2e8f0',
+                borderColor: 'rgba(255, 255, 255, 0.12)',
+                borderWidth: 1,
+                bodyFont: { family: 'Onest, system-ui, sans-serif', size: 12, weight: '600' },
+                padding: 12,
+                cornerRadius: 12,
+                boxPadding: 6,
+                callbacks: {
+                    label: (context) => {
+                        const label = context.label || '';
+                        const val = Number(context.raw) || 0;
+                        const total = context.dataset.data.reduce((a, b) => a + (Number(b) || 0), 0);
+                        const pct = total > 0 ? ((val / total) * 100).toFixed(1) : '0.0';
+                        return ` ${label}: ${val} (${pct}%)`;
+                    },
+                },
+            },
+        },
+    };
+});
 
-const exportarPDF = () => {
-    window.print();
+const capturarGraficasEjecutivas = () => {
+    const barCanvas = barChartRef.value?.chart?.canvas ?? null;
+    const donutCanvas = doughnutChartRef.value?.chart?.canvas ?? null;
+    return {
+        barChartImg: capturarGraficaConFondoBlanco(barCanvas),
+        doughnutChartImg: capturarGraficaConFondoBlanco(donutCanvas),
+    };
+};
+
+const exportarPDF = async () => {
+    const ahora = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    pdfFolio.value = `CAM48-EST-${ahora.getFullYear()}${pad(ahora.getMonth() + 1)}${pad(ahora.getDate())}`;
+    pdfFechaEmision.value = ahora.toLocaleString('es-MX', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+    });
+
+    const { barChartImg, doughnutChartImg } = capturarGraficasEjecutivas();
+    pdfBarImg.value = barChartImg || '';
+    pdfDoughnutImg.value = doughnutChartImg || '';
+
+    await nextTick();
+    window.requestAnimationFrame(() => {
+        window.print();
+    });
 };
 
 /**
- * Carga diferida (lazy dynamic import) de exceljs: solo se descarga al pulsar el botón.
- * Conserva el formato institucional v1.4.8 de Ranking_Padres_CAM48.xlsx más hojas de Resumen y Eventos.
+ * Carga diferida (lazy dynamic import) de exceljs dentro de `generarExcelEjecutivo`:
+ * genera libro institucional de 4 hojas con escudo, gráficas HD y fórmulas reales.
  */
-const exportarExcel = async () => {
+const exportarExcel = async (reportProgress = () => {}) => {
     if (exportandoExcel.value) return;
     exportandoExcel.value = true;
     errorExcel.value = '';
 
     try {
-        const modulo = await import('exceljs');
-        const ExcelJS = modulo?.default?.Workbook
-            ? modulo.default
-            : modulo?.Workbook
-              ? modulo
-              : globalThis.ExcelJS;
-
-        if (!ExcelJS?.Workbook) {
-            throw new Error('Módulo ExcelJS no disponible en este navegador.');
-        }
-
-        const workbook = new ExcelJS.Workbook();
-        workbook.creator = 'Sistema FamilyLock · CAM #48';
-        workbook.created = new Date();
-
-        // Hoja 1: Top Padres Comprometidos (formato institucional v1.4.8)
-        const sheet = workbook.addWorksheet('Ranking Padres', {
-            views: [{ showGridLines: false }],
+        const { barChartImg, doughnutChartImg } = capturarGraficasEjecutivas();
+        await generarExcelEjecutivo({
+            kpis: props.kpis,
+            graficaDias: props.graficaDias,
+            graficaRoles: props.graficaRoles,
+            participacionEventos: props.participacionEventos,
+            rankingTutores: props.rankingTutores,
+            periodoLabel: etiquetaPeriodo.value,
+            emisorNombre: usuarioEmisor.value.name || 'Dirección Escolar',
+            emisorRol: usuarioEmisor.value.role || 'Director',
+            barChartImg,
+            doughnutChartImg,
+            onProgress: reportProgress,
         });
-
-        sheet.mergeCells('A1:E2');
-        const titleCell = sheet.getCell('A1');
-        titleCell.value = 'CAM #48 - TOP PADRES COMPROMETIDOS';
-        titleCell.font = { name: 'Arial', size: 15, bold: true, color: { argb: 'FFFFFFFF' } };
-        titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF009FE3' } };
-        titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
-
-        sheet.mergeCells('A3:E3');
-        const subtitleCell = sheet.getCell('A3');
-        subtitleCell.value = `Reporte generado el: ${new Date().toLocaleDateString('es-MX')}`;
-        subtitleCell.font = { name: 'Arial', size: 10, italic: true, color: { argb: 'FF555555' } };
-        subtitleCell.alignment = { horizontal: 'right' };
-
-        sheet.addRow([]);
-
-        const headerRow = sheet.addRow([
-            'Lugar',
-            'Nombre del Tutor',
-            'Contacto / Teléfono',
-            'Alumno Vinculado',
-            'Asistencias',
-        ]);
-        headerRow.height = 24;
-        headerRow.eachCell((cell) => {
-            cell.font = { name: 'Arial', bold: true, color: { argb: 'FFFFFFFF' } };
-            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
-            cell.alignment = { vertical: 'middle', horizontal: 'center' };
-        });
-
-        props.rankingTutores.forEach((tutor, index) => {
-            const row = sheet.addRow([
-                index + 1,
-                tutor.nombre_tutor,
-                tutor.telefono || 'Sin teléfono',
-                tutor.nombre_alumno,
-                tutor.asistencias,
-            ]);
-            row.height = 20;
-            row.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
-            row.getCell(1).font = { bold: true, color: { argb: 'FF334155' } };
-            row.getCell(5).alignment = { horizontal: 'center', vertical: 'middle' };
-            row.getCell(5).font = { bold: true, color: { argb: 'FF059669' } };
-
-            if (index === 0) {
-                row.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFDE68A' } };
-            } else if (index === 1) {
-                row.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
-            } else if (index === 2) {
-                row.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFEDD5' } };
-            }
-        });
-
-        sheet.columns = [
-            { width: 8 },
-            { width: 34 },
-            { width: 20 },
-            { width: 38 },
-            { width: 15 },
-        ];
-
-        // Hoja 2: Resumen e Indicadores
-        const hojaResumen = workbook.addWorksheet('Resumen');
-        hojaResumen.columns = [
-            { header: 'Indicador', key: 'indicador', width: 32 },
-            { header: 'Valor', key: 'valor', width: 18 },
-        ];
-        hojaResumen.addRows([
-            { indicador: 'Días con Actividad', valor: props.kpis.diasActivos },
-            { indicador: 'Asistencia Promedio Hoy (%)', valor: props.kpis.promedioAsistenciaHoy },
-            { indicador: 'Alumnos Activos', valor: props.kpis.totalAlumnos },
-            { indicador: 'Asistencias de Alumnos Hoy', valor: props.kpis.asistenciasHoy },
-            { indicador: 'Tutores Pendientes sin Alumno', valor: props.kpis.tutoresInactivos },
-            { indicador: 'Total de Registros Autorizados', valor: props.kpis.totalRegistros },
-        ]);
-
-        // Hoja 3: Juntas y Eventos
-        const hojaEventos = workbook.addWorksheet('Juntas y Eventos');
-        hojaEventos.columns = [
-            { header: 'Evento', key: 'nombre', width: 36 },
-            { header: 'Fecha', key: 'fecha', width: 14 },
-            { header: 'Familias Convocadas', key: 'convocados', width: 20 },
-            { header: 'Familias Asistentes', key: 'asistentes', width: 20 },
-            { header: 'Tutores Presentes', key: 'tutores_asistentes', width: 18 },
-            { header: 'Porcentaje (%)', key: 'porcentaje', width: 16 },
-        ];
-        props.participacionEventos.forEach((ev) => hojaEventos.addRow(ev));
-
-        const buffer = await workbook.xlsx.writeBuffer();
-        const blob = new Blob([buffer], {
-            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        });
-        const url = URL.createObjectURL(blob);
-        const enlace = document.createElement('a');
-        enlace.href = url;
-        enlace.download = 'Ranking_Padres_CAM48.xlsx';
-        enlace.click();
-        URL.revokeObjectURL(url);
     } catch {
         errorExcel.value = 'No se pudo generar el archivo Excel en este navegador.';
     } finally {
@@ -393,7 +442,7 @@ const exportarExcel = async () => {
         <Head title="Estadísticas y Análisis" />
 
         <AppShell>
-            <div class="p-4 sm:p-6 md:p-8 max-w-7xl mx-auto">
+            <div class="p-4 sm:p-6 md:p-8 max-w-7xl mx-auto print:hidden">
                 <div
                     v-if="errorExcel"
                     role="alert"
@@ -402,22 +451,13 @@ const exportarExcel = async () => {
                     {{ errorExcel }}
                 </div>
 
-                <!-- Encabezado v1.4.8 -->
+                <!-- Encabezado v1.4.9 -->
                 <div class="mb-8 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 no-print">
                     <div>
-                        <div class="flex flex-wrap items-center gap-2 mb-1.5">
-                            <span class="badge badge-emerald">
-                                <span class="w-1.5 h-1.5 rounded-full bg-[#006A6A] dark:bg-[#9FF1F0]"></span>
-                                <span>Módulo de Analítica</span>
-                            </span>
-                            <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">
-                                CAM #48 Tonalpouhqui
-                            </span>
-                        </div>
-                        <h1 class="font-display font-black text-2xl sm:text-3xl text-slate-900 dark:text-white tracking-tight leading-tight">
-                            Análisis <span class="text-gradient-primary">Estadístico</span>
+                        <h1 class="font-display font-semibold text-xl sm:text-2xl text-slate-900 dark:text-white tracking-tight leading-tight">
+                            Análisis Estadístico
                         </h1>
-                        <p class="text-slate-500 dark:text-slate-400 text-xs sm:text-sm font-medium mt-1">
+                        <p class="text-slate-500 dark:text-slate-400 text-xs sm:text-sm font-normal mt-1">
                             Monitoreo del flujo escolar, tendencias e indicadores de asistencia en tiempo real.
                         </p>
                     </div>
@@ -451,10 +491,10 @@ const exportarExcel = async () => {
                     </div>
                 </div>
 
-                <!-- 3 Tarjetas KPI históricas v1.4.8 -->
+                <!-- 3 Tarjetas KPI con ReactBits Spotlight Card -->
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8">
-                    <article class="kpi-card group">
-                        <div class="flex-1 min-w-0 pr-3">
+                    <SpotlightCard as="article" class="kpi-card group">
+                        <div class="flex-1 min-w-0 pr-3 relative z-10">
                             <p class="text-xs font-semibold text-slate-500 dark:text-slate-400 tracking-wide uppercase">
                                 Días con Actividad
                             </p>
@@ -468,33 +508,33 @@ const exportarExcel = async () => {
                                 </span>
                             </div>
                         </div>
-                        <div class="kpi-icon bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-500/25 shadow-sm">
+                        <div class="kpi-icon relative z-10 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-500/25 shadow-sm">
                             <AppIcon name="calendar" size="w-6 h-6" />
                         </div>
-                    </article>
+                    </SpotlightCard>
 
-                    <article class="kpi-card group">
-                        <div class="flex-1 min-w-0 pr-3">
+                    <SpotlightCard as="article" class="kpi-card group">
+                        <div class="flex-1 min-w-0 pr-3 relative z-10">
                             <p class="text-xs font-semibold text-slate-500 dark:text-slate-400 tracking-wide uppercase">
                                 Asistencia Promedio Hoy
                             </p>
-                            <h2 class="kpi-number text-[#006A6A] dark:text-[#9FF1F0]">
+                            <h2 class="kpi-number text-sky-600 dark:text-sky-400">
                                 {{ kpis.promedioAsistenciaHoy }}%
                             </h2>
                             <div class="flex items-center gap-1.5 mt-2">
-                                <span class="inline-block w-2 h-2 rounded-full bg-[#1F7A7A]"></span>
-                                <span class="text-xs font-semibold text-[#004F50] dark:text-[#9FF1F0]">
+                                <span class="inline-block w-2 h-2 rounded-full bg-sky-500"></span>
+                                <span class="text-xs font-semibold text-sky-700 dark:text-sky-300">
                                     {{ kpis.asistenciasHoy }} de {{ kpis.totalAlumnos }} alumnos activos
                                 </span>
                             </div>
                         </div>
-                        <div class="kpi-icon bg-[#E6F8F7] dark:bg-[#006A6A]/25 text-[#006A6A] dark:text-[#9FF1F0] border border-[#9FF1F0] dark:border-[#67B8B8]/25 shadow-sm">
+                        <div class="kpi-icon relative z-10 bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-100 dark:border-sky-500/25 shadow-sm">
                             <AppIcon name="trending-up" size="w-6 h-6" />
                         </div>
-                    </article>
+                    </SpotlightCard>
 
-                    <article class="kpi-card group">
-                        <div class="flex-1 min-w-0 pr-3">
+                    <SpotlightCard as="article" class="kpi-card group">
+                        <div class="flex-1 min-w-0 pr-3 relative z-10">
                             <p class="text-xs font-semibold text-slate-500 dark:text-slate-400 tracking-wide uppercase">
                                 Tutores Pendientes
                             </p>
@@ -508,10 +548,10 @@ const exportarExcel = async () => {
                                 </span>
                             </div>
                         </div>
-                        <div class="kpi-icon bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-100 dark:border-amber-500/25 shadow-sm">
+                        <div class="kpi-icon relative z-10 bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-100 dark:border-amber-500/25 shadow-sm">
                             <AppIcon name="clock" size="w-6 h-6" />
                         </div>
-                    </article>
+                    </SpotlightCard>
                 </div>
 
                 <!-- Sección de Gráficas Chart.js v1.4.8 -->
@@ -527,13 +567,17 @@ const exportarExcel = async () => {
                                     Historial de asistencias en las {{ etiquetaPeriodo }}
                                 </p>
                             </div>
-                            <div class="w-9 h-9 rounded-xl bg-[#1F7A7A]/15 text-[#006A6A] dark:text-[#9FF1F0] flex items-center justify-center shrink-0">
+                            <div class="w-9 h-9 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
                                 <AppIcon name="chart-bar" size="w-4 h-4" />
                             </div>
                         </div>
 
-                        <div class="h-64 sm:h-72 w-full flex-1" aria-label="Gráfica de barras de accesos registrados por jornada">
-                            <Bar v-if="graficaDias.length > 0" :data="barData" :options="barOptions" />
+                        <div
+                            class="h-64 sm:h-72 w-full flex-1"
+                            aria-label="Gráfica de barras de accesos registrados por jornada"
+                            @mouseleave="limpiarHoverBarras"
+                        >
+                            <Bar v-if="graficaDias.length > 0" ref="barChartRef" :data="barData" :options="barOptions" />
                             <div v-else class="w-full h-full flex flex-col items-center justify-center text-slate-400">
                                 <AppIcon name="chart-bar" size="w-8 h-8 mb-2 opacity-50" />
                                 <p class="text-xs font-semibold">Sin datos de asistencias recientes</p>
@@ -552,27 +596,49 @@ const exportarExcel = async () => {
                                     Participación en el total escolar autorizado
                                 </p>
                             </div>
-                            <div class="w-9 h-9 rounded-xl bg-[#B83B2A]/12 text-[#962315] dark:text-[#FF8A77] flex items-center justify-center shrink-0">
+                            <div class="w-9 h-9 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
                                 <AppIcon name="chart-pie" size="w-4 h-4" />
                             </div>
                         </div>
 
-                        <div class="flex-1 flex items-center justify-center min-h-[240px] relative" aria-label="Gráfica de dona de distribución por rol">
-                            <Doughnut v-if="graficaRoles.length > 0" :data="doughnutData" :options="doughnutOptions" />
+                        <div
+                            class="flex-1 flex items-center justify-center min-h-[240px] relative"
+                            aria-label="Gráfica de dona de distribución por rol"
+                            @mouseleave="limpiarHoverDona"
+                        >
+                            <Doughnut v-if="graficaRoles.length > 0" ref="doughnutChartRef" :data="doughnutData" :options="doughnutOptions" />
                             <div v-else class="w-full h-full flex flex-col items-center justify-center text-slate-400">
                                 <AppIcon name="chart-pie" size="w-8 h-8 mb-2 opacity-50" />
                                 <p class="text-xs font-semibold">Sin registros clasificados</p>
                             </div>
 
-                            <!-- Indicador central v1.4.8 -->
+                            <!-- Indicador central reactivo al segmento en hover -->
                             <div
                                 v-if="graficaRoles.length > 0"
-                                class="absolute top-[41%] left-1/2 -translate-x-1/2 -translate-y-1/2 text-center pointer-events-none"
+                                class="absolute top-[41%] left-1/2 -translate-x-1/2 -translate-y-1/2 text-center pointer-events-none w-24"
                             >
-                                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total</p>
-                                <p class="text-2xl font-black text-slate-900 dark:text-white font-mono leading-none mt-0.5 tabular-nums">
-                                    {{ totalRoles }}
-                                </p>
+                                <Transition name="btn-state" mode="out-in">
+                                    <div v-if="rolEnFoco" :key="rolEnFoco.tipo">
+                                        <p
+                                            class="text-[10px] font-bold uppercase tracking-wider truncate"
+                                            :style="{ color: rolEnFoco.color }"
+                                        >
+                                            {{ rolEnFoco.tipo }}
+                                        </p>
+                                        <p class="text-2xl font-bold text-slate-900 dark:text-white font-mono leading-none mt-0.5 tabular-nums">
+                                            {{ rolEnFoco.total }}
+                                        </p>
+                                        <p class="text-[10px] font-mono font-semibold text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                                            {{ rolEnFoco.porcentaje }}
+                                        </p>
+                                    </div>
+                                    <div v-else key="total">
+                                        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total</p>
+                                        <p class="text-2xl font-bold text-slate-900 dark:text-white font-mono leading-none mt-0.5 tabular-nums">
+                                            {{ totalRoles }}
+                                        </p>
+                                    </div>
+                                </Transition>
                             </div>
                         </div>
                     </section>
@@ -582,7 +648,7 @@ const exportarExcel = async () => {
                 <section class="premium-card-static overflow-hidden mb-8">
                     <div class="p-5 sm:p-6 border-b border-slate-200/70 dark:border-white/[0.08] flex items-center justify-between gap-4 bg-slate-50/50 dark:bg-slate-900/40">
                         <div class="flex items-center gap-3.5">
-                            <div class="w-11 h-11 rounded-2xl bg-[#1F7A7A]/15 text-[#006A6A] dark:text-[#9FF1F0] flex items-center justify-center shrink-0 border border-[#1F7A7A]/25">
+                            <div class="w-11 h-11 rounded-2xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0 border border-sky-500/20">
                                 <AppIcon name="calendar" size="w-5 h-5" />
                             </div>
                             <div>
@@ -632,7 +698,7 @@ const exportarExcel = async () => {
 
                             <div class="w-full bg-slate-100 dark:bg-slate-700 rounded-full h-2 overflow-hidden">
                                 <div
-                                    class="bg-[#006A6A] dark:bg-[#67B8B8] h-2 rounded-full transition-all duration-500"
+                                    class="bg-sky-500 h-2 rounded-full transition-[width] duration-500"
                                     :style="{ width: `${Math.min(100, evento.porcentaje)}%` }"
                                 ></div>
                             </div>
@@ -687,15 +753,15 @@ const exportarExcel = async () => {
                                 />
                             </div>
 
-                            <button
-                                type="button"
-                                class="btn-premium shrink-0 text-xs"
+                            <BeadDownloadButton
+                                :action="exportarExcel"
                                 :disabled="exportandoExcel"
-                                @click="exportarExcel"
-                            >
-                                <AppIcon name="download" size="w-4 h-4" />
-                                <span>{{ exportandoExcel ? 'Generando Excel...' : 'Descargar Excel' }}</span>
-                            </button>
+                                label="Descargar Excel"
+                                done-label="Excel listo"
+                                accent="emerald"
+                                size="sm"
+                                class="shrink-0"
+                            />
                         </div>
                     </div>
 
@@ -740,7 +806,7 @@ const exportarExcel = async () => {
                                         </span>
                                     </td>
                                     <td>
-                                        <span class="inline-block font-bold text-xs text-[#004F50] dark:text-[#9FF1F0] bg-[#E6F8F7] dark:bg-[#006A6A]/25 px-2.5 py-1 rounded-md uppercase border border-[#8CDDDD]/70 dark:border-[#67B8B8]/25">
+                                        <span class="inline-block font-bold text-xs text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-500/10 px-2.5 py-1 rounded-md uppercase border border-sky-200/50 dark:border-sky-500/20">
                                             {{ tutor.nombre_alumno }}
                                         </span>
                                     </td>
@@ -809,7 +875,7 @@ const exportarExcel = async () => {
 
                             <div class="text-xs">
                                 <span class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Alumno vinculado</span>
-                                <span class="inline-block font-bold text-[11px] text-[#004F50] dark:text-[#9FF1F0] bg-[#E6F8F7] dark:bg-[#006A6A]/25 px-2 py-0.5 rounded uppercase">
+                                <span class="inline-block font-bold text-[11px] text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-500/10 px-2 py-0.5 rounded uppercase">
                                     {{ tutor.nombre_alumno }}
                                 </span>
                             </div>
@@ -830,6 +896,22 @@ const exportarExcel = async () => {
                     </div>
                 </section>
             </div>
+
+            <!-- Dossier Ejecutivo oficial exclusivo para impresión / Guardar como PDF -->
+            <ReporteEjecutivoPrint
+                :kpis="kpis"
+                :grafica-dias="graficaDias"
+                :grafica-roles="graficaRoles"
+                :participacion-eventos="participacionEventos"
+                :ranking-tutores="rankingTutores"
+                :periodo-label="etiquetaPeriodo"
+                :emisor-nombre="usuarioEmisor.name"
+                :emisor-rol="usuarioEmisor.role"
+                :bar-chart-img="pdfBarImg"
+                :doughnut-chart-img="pdfDoughnutImg"
+                :fecha-emision="pdfFechaEmision"
+                :folio="pdfFolio"
+            />
         </AppShell>
     </div>
 </template>

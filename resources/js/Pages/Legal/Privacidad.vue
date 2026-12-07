@@ -3,6 +3,7 @@ import { Head, Link } from '@inertiajs/vue3';
 import { onMounted, ref } from 'vue';
 import AppIcon from '@/Components/AppIcon.vue';
 import ApplicationLogo from '@/Components/ApplicationLogo.vue';
+import { animateThemeToggle } from '@/utils/motionEngine';
 
 defineProps({
     rutaRetorno: {
@@ -25,10 +26,12 @@ onMounted(() => {
     document.documentElement.classList.toggle('dark', isDark.value);
 });
 
-const toggleTheme = () => {
-    isDark.value = !isDark.value;
-    document.documentElement.classList.toggle('dark', isDark.value);
-    localStorage.setItem('theme', isDark.value ? 'dark' : 'light');
+const toggleTheme = (event) => {
+    animateThemeToggle(event, () => {
+        isDark.value = !isDark.value;
+        document.documentElement.classList.toggle('dark', isDark.value);
+        localStorage.setItem('theme', isDark.value ? 'dark' : 'light');
+    });
 };
 
 const secciones = [
@@ -109,15 +112,15 @@ const secciones = [
 </script>
 
 <template>
-    <div class="min-h-screen bg-[#FFF8F5] dark:bg-[#15100D] text-[#231A14] dark:text-[#F5EFE4] font-sans transition-colors duration-300">
+    <div class="min-h-screen bg-[#f6f8fb] dark:bg-[#0b0f17] text-slate-800 dark:text-slate-100 font-sans transition-colors duration-300">
         <Head title="Políticas de Privacidad" />
 
         <!-- Barra superior institucional -->
-        <header class="bg-[#231A14] text-white border-b border-white/10 sticky top-0 z-30 no-print">
+        <header class="bg-[#102944] text-white border-b border-white/10 sticky top-0 z-30 no-print">
             <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-4">
                 <Link
                     :href="rutaRetorno"
-                    class="inline-flex items-center gap-3 min-w-0 rounded-xl focus-visible:outline-2 focus-visible:outline-[#67B8B8]"
+                    class="inline-flex items-center gap-3 min-w-0 rounded-lg focus-visible:outline-2 focus-visible:outline-sky-300"
                 >
                     <ApplicationLogo variant="horizontal" force-theme="dark" size="h-10 sm:h-11" alt="CAM #48 Tonalpouhqui" />
                 </Link>
@@ -125,18 +128,18 @@ const secciones = [
                 <div class="flex items-center gap-2.5 shrink-0">
                     <button
                         type="button"
-                        class="min-w-[44px] min-h-[44px] rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 flex items-center justify-center text-[#F5EFE4] transition-colors cursor-pointer"
+                        class="min-w-[44px] min-h-[44px] rounded-lg bg-white/10 hover:bg-white/15 border border-white/10 flex items-center justify-center text-slate-100 transition-colors cursor-pointer"
                         :title="isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
                         :aria-label="isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
                         @click="toggleTheme"
                     >
                         <AppIcon v-if="!isDark" name="moon" size="w-4 h-4" />
-                        <AppIcon v-else name="sun" size="w-4 h-4 text-[#DEA02B]" />
+                        <AppIcon v-else name="sun" size="w-4 h-4 text-amber-400" />
                     </button>
 
                     <Link
                         :href="rutaRetorno"
-                        class="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl bg-[#006A6A] hover:bg-[#004F50] text-xs font-bold text-white transition-colors"
+                        class="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-lg bg-[#006894] hover:bg-[#00557a] text-xs font-semibold text-white transition-colors"
                     >
                         <span>{{ autenticado ? 'Volver al panel' : 'Volver al inicio' }}</span>
                     </Link>
@@ -146,23 +149,20 @@ const secciones = [
 
         <main class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
             <!-- Encabezado del documento -->
-            <section class="premium-card-static p-6 sm:p-8 mb-6 border-t-4 border-t-[#962315] dark:border-t-[#D99B26]">
+            <section class="premium-card-static p-6 sm:p-8 mb-6">
                 <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                     <div>
-                        <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-[#962315] dark:text-[#FF8A77] mb-2">
-                            Aviso Institucional de Protección de Datos
-                        </p>
-                        <h1 class="font-display font-black text-2xl sm:text-3xl text-[#231A14] dark:text-[#FFF8F5] tracking-tight">
+                        <h1 class="font-display font-semibold text-2xl sm:text-3xl text-slate-900 dark:text-white tracking-tight">
                             Políticas de Privacidad
                         </h1>
-                        <p class="mt-2 text-sm text-[#59413D] dark:text-[#D8C7BF] leading-relaxed max-w-2xl">
+                        <p class="mt-2.5 text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-[68ch]">
                             Centro de Atención Múltiple #48 "Tonalpouhqui" (Educación Especial). Lineamientos de
                             resguardo, confidencialidad y tratamiento de datos personales en FamilyLock.
                         </p>
                     </div>
 
-                    <div class="shrink-0 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#F5EFE4] dark:bg-[#2B211B] border border-[#E0BFB9] dark:border-white/10 text-xs font-semibold text-[#231A14] dark:text-[#F5EFE4] self-start">
-                        <AppIcon name="shield" size="w-4 h-4 text-[#006A6A] dark:text-[#9FF1F0]" />
+                    <div class="shrink-0 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-700 dark:text-slate-200 self-start">
+                        <AppIcon name="shield" size="w-4 h-4 text-[#007BB0] dark:text-sky-400" />
                         <span>Ciclo 2025-2026 · v1.4.9</span>
                     </div>
                 </div>
@@ -176,16 +176,16 @@ const secciones = [
                     class="premium-card-static p-6 sm:p-7"
                 >
                     <div class="flex items-start gap-4">
-                        <span class="w-9 h-9 rounded-xl bg-[#E6F8F7] dark:bg-[#006A6A]/25 border border-[#8CDDDD] dark:border-[#67B8B8]/35 text-[#006A6A] dark:text-[#9FF1F0] font-display font-black text-xs flex items-center justify-center shrink-0 tabular-nums">
+                        <span class="w-8 h-8 rounded-lg bg-sky-50 dark:bg-sky-500/15 border border-sky-200/80 dark:border-sky-400/30 text-[#006894] dark:text-sky-300 font-display font-semibold text-xs flex items-center justify-center shrink-0 tabular-nums">
                             {{ seccion.numero }}
                         </span>
 
-                        <div class="min-w-0 flex-1">
-                            <h2 class="font-display font-bold text-lg text-[#231A14] dark:text-[#FFF8F5]">
+                        <div class="min-w-0 flex-1 max-w-[68ch]">
+                            <h2 class="font-display font-semibold text-lg text-slate-900 dark:text-white">
                                 {{ seccion.titulo }}
                             </h2>
 
-                            <div class="mt-2.5 space-y-2.5 text-sm text-[#59413D] dark:text-[#D8C7BF] leading-relaxed">
+                            <div class="mt-2.5 space-y-2.5 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                                 <p v-for="(parrafo, idx) in seccion.parrafos" :key="idx">
                                     {{ parrafo }}
                                 </p>
@@ -193,14 +193,14 @@ const secciones = [
 
                             <ul
                                 v-if="seccion.lista"
-                                class="mt-3.5 space-y-2 text-sm text-[#231A14] dark:text-[#F5EFE4]"
+                                class="mt-3.5 space-y-2 text-sm text-slate-700 dark:text-slate-200"
                             >
                                 <li
                                     v-for="(punto, idx) in seccion.lista"
                                     :key="idx"
                                     class="flex items-start gap-2.5 leading-relaxed"
                                 >
-                                    <span class="w-1.5 h-1.5 rounded-full bg-[#006A6A] dark:bg-[#67B8B8] mt-2 shrink-0" aria-hidden="true"></span>
+                                    <span class="w-1.5 h-1.5 rounded-full bg-[#007BB0] dark:bg-sky-400 mt-2 shrink-0" aria-hidden="true"></span>
                                     <span>{{ punto }}</span>
                                 </li>
                             </ul>
@@ -210,13 +210,13 @@ const secciones = [
             </div>
 
             <!-- Pie y retorno -->
-            <footer class="mt-8 pt-6 border-t border-[#E0BFB9]/70 dark:border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#745B56] dark:text-[#A7938A]">
+            <footer class="mt-8 pt-6 border-t border-slate-200/80 dark:border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
                 <p>
                     Centro de Atención Múltiple #48 "Tonalpouhqui" · Sistema Administrativo Escolar FamilyLock v1.4.9
                 </p>
                 <Link
                     :href="rutaRetorno"
-                    class="no-print inline-flex items-center gap-1.5 min-h-[44px] font-semibold text-[#006A6A] dark:text-[#9FF1F0] hover:underline"
+                    class="no-print inline-flex items-center gap-1.5 min-h-[44px] font-semibold text-[#006894] dark:text-sky-400 hover:underline"
                 >
                     <span>{{ autenticado ? 'Regresar al sistema' : 'Regresar a Iniciar Sesión' }}</span>
                 </Link>

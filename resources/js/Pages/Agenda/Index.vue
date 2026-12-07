@@ -1,9 +1,11 @@
 <script setup>
 import { Head, useForm } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, onUnmounted, ref } from 'vue';
+import ActionButton from '@/Components/ActionButton.vue';
 import AppIcon from '@/Components/AppIcon.vue';
 import CalendarioEscolar from '@/Components/CalendarioEscolar.vue';
 import AppShell from '@/Layouts/AppShell.vue';
+import { animateShakeError } from '@/utils/motionEngine';
 
 const props = defineProps({
     eventos: {
@@ -65,6 +67,17 @@ const fechaPorDefectoLocal = () => {
 
 const modalEvento = ref(false);
 const eventoEditando = ref(null);
+const modalEventoPanelRef = ref(null);
+const modalConvocarPanelRef = ref(null);
+const guardadoEventoExito = ref(false);
+const convocatoriaExito = ref(false);
+let timerEventoExito = null;
+let timerConvocatoriaExito = null;
+
+onUnmounted(() => {
+    if (timerEventoExito) clearTimeout(timerEventoExito);
+    if (timerConvocatoriaExito) clearTimeout(timerConvocatoriaExito);
+});
 
 const formEvento = useForm({
     nombre_evento: '',
@@ -103,7 +116,16 @@ const guardarEvento = () => {
     formEvento.post(url, {
         preserveScroll: true,
         onSuccess: () => {
-            modalEvento.value = false;
+            guardadoEventoExito.value = true;
+            if (timerEventoExito) clearTimeout(timerEventoExito);
+            timerEventoExito = setTimeout(() => {
+                guardadoEventoExito.value = false;
+                modalEvento.value = false;
+                timerEventoExito = null;
+            }, 340);
+        },
+        onError: () => {
+            animateShakeError(modalEventoPanelRef.value);
         },
     });
 };
@@ -131,7 +153,16 @@ const enviarConvocatoria = () => {
     formConvocar.post(`/eventos/${eventoConvocatoria.value.id}/convocar`, {
         preserveScroll: true,
         onSuccess: () => {
-            modalConvocar.value = false;
+            convocatoriaExito.value = true;
+            if (timerConvocatoriaExito) clearTimeout(timerConvocatoriaExito);
+            timerConvocatoriaExito = setTimeout(() => {
+                convocatoriaExito.value = false;
+                modalConvocar.value = false;
+                timerConvocatoriaExito = null;
+            }, 340);
+        },
+        onError: () => {
+            animateShakeError(modalConvocarPanelRef.value);
         },
     });
 };
@@ -200,8 +231,8 @@ const cerrarModales = () => {
             <div class="p-4 sm:p-6 md:p-8 max-w-7xl mx-auto space-y-6">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
-                        <h1 class="font-display font-black text-2xl sm:text-3xl text-slate-900 dark:text-white tracking-tight text-balance">
-                            Agenda de <span class="text-gradient-primary">Eventos</span>
+                        <h1 class="font-display font-semibold text-xl sm:text-2xl text-slate-900 dark:text-white tracking-tight text-balance">
+                            Agenda de Eventos
                         </h1>
                         <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
                             Programa juntas, convoca tutores y consulta en vivo quién ya registró asistencia con su QR.
@@ -301,7 +332,7 @@ const cerrarModales = () => {
 
                             <div class="flex flex-wrap gap-3 text-xs text-slate-600 dark:text-slate-300">
                                 <span class="inline-flex items-center gap-1.5 tabular-nums">
-                                    <AppIcon name="clock" size="w-3.5 h-3.5 text-[#006A6A] dark:text-[#9FF1F0]" />
+                                    <AppIcon name="clock" size="w-3.5 h-3.5 text-sky-500" />
                                     {{ ev.fecha_legible }}
                                 </span>
                                 <span v-if="ev.ubicacion" class="inline-flex items-center gap-1.5">
@@ -399,7 +430,7 @@ const cerrarModales = () => {
         <Transition name="modal-pop">
             <div v-if="modalEvento" class="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
                 <div class="fixed inset-0 bg-slate-950/65 backdrop-blur-md" @click="modalEvento = false"></div>
-                <div class="modal-panel relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-white/60 dark:border-white/10 overflow-hidden z-10">
+                <div ref="modalEventoPanelRef" class="modal-panel relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-white/10 overflow-hidden z-10">
                     <div class="p-5 border-b border-slate-200/70 dark:border-white/[0.08] flex justify-between items-center">
                         <h3 class="font-display font-black text-lg text-slate-900 dark:text-white">
                             {{ eventoEditando ? 'Editar Evento' : 'Programar Nuevo Evento' }}
@@ -438,9 +469,15 @@ const cerrarModales = () => {
                         </div>
                         <div class="pt-3 border-t border-slate-200/70 dark:border-white/[0.08] flex justify-end gap-2">
                             <button type="button" class="btn-ghost" @click="modalEvento = false">Cancelar</button>
-                            <button type="submit" :disabled="formEvento.processing" class="btn-premium">
-                                {{ formEvento.processing ? 'Guardando...' : 'Guardar' }}
-                            </button>
+                            <ActionButton
+                                type="submit"
+                                :loading="formEvento.processing"
+                                :success="guardadoEventoExito"
+                                loading-text="Guardando..."
+                                success-text="Guardado"
+                            >
+                                Guardar
+                            </ActionButton>
                         </div>
                     </form>
                 </div>
@@ -451,7 +488,7 @@ const cerrarModales = () => {
         <Transition name="modal-pop">
             <div v-if="modalConvocar" class="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
                 <div class="fixed inset-0 bg-slate-950/65 backdrop-blur-md" @click="modalConvocar = false"></div>
-                <div class="modal-panel relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-white/60 dark:border-white/10 overflow-hidden z-10">
+                <div ref="modalConvocarPanelRef" class="modal-panel relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-white/10 overflow-hidden z-10">
                     <div class="p-5 border-b border-slate-200/70 dark:border-white/[0.08] flex justify-between items-center">
                         <h3 class="font-display font-black text-base text-slate-900 dark:text-white">
                             Convocar a: {{ eventoConvocatoria?.nombre_evento }}
@@ -495,20 +532,26 @@ const cerrarModales = () => {
                                 :key="t.id"
                                 class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200 cursor-pointer"
                             >
-                                <input v-model="formConvocar.tutores_ids" type="checkbox" :value="t.id" class="rounded border-[#E0BFB9] text-[#006A6A] accent-[#006A6A]" />
+                                <input v-model="formConvocar.tutores_ids" type="checkbox" :value="t.id" class="rounded border-slate-300 text-sky-600" />
                                 <span>{{ t.nombre_completo }}</span>
                             </label>
                         </div>
 
-                        <p class="rounded-2xl bg-[#E6F8F7] dark:bg-[#006A6A]/20 border border-[#8CDDDD] dark:border-[#67B8B8]/30 px-3.5 py-2.5 text-xs text-[#004F50] dark:text-[#9FF1F0]">
+                        <p class="rounded-2xl bg-sky-50/90 dark:bg-sky-500/10 border border-sky-200/80 dark:border-sky-400/20 px-3.5 py-2.5 text-xs text-sky-900 dark:text-sky-200">
                             Los tutores convocados usarán su credencial QR habitual: al escanearla en el kiosco el día de la junta, la asistencia se vinculará automáticamente a este evento sin selección manual.
                         </p>
 
                         <div class="pt-3 border-t border-slate-200/70 dark:border-white/[0.08] flex justify-end gap-2">
                             <button type="button" class="btn-ghost" @click="modalConvocar = false">Cancelar</button>
-                            <button type="submit" :disabled="formConvocar.processing" class="btn-premium">
-                                {{ formConvocar.processing ? 'Generando...' : 'Generar convocatoria' }}
-                            </button>
+                            <ActionButton
+                                type="submit"
+                                :loading="formConvocar.processing"
+                                :success="convocatoriaExito"
+                                loading-text="Generando..."
+                                success-text="Convocado"
+                            >
+                                Generar convocatoria
+                            </ActionButton>
                         </div>
                     </form>
                 </div>
@@ -519,7 +562,7 @@ const cerrarModales = () => {
         <Transition name="modal-pop">
             <div v-if="modalAsistentes" class="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
                 <div class="fixed inset-0 bg-slate-950/65 backdrop-blur-md" @click="modalAsistentes = false"></div>
-                <div class="modal-panel relative w-full max-w-xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-white/60 dark:border-white/10 overflow-hidden z-10 max-h-[88vh] flex flex-col">
+                <div class="modal-panel relative w-full max-w-xl bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-white/10 overflow-hidden z-10 max-h-[88vh] flex flex-col">
                     <div class="p-5 border-b border-slate-200/70 dark:border-white/[0.08] flex justify-between items-start gap-3">
                         <div class="min-w-0">
                             <h3 class="font-display font-black text-base text-slate-900 dark:text-white truncate">
