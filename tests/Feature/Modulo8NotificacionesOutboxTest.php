@@ -228,4 +228,68 @@ class Modulo8NotificacionesOutboxTest extends TestCase
             ])
             ->assertStatus(409);
     }
+
+    public function test_recupera_reservas_expiradas_y_comando_artisan_procesa_outbox_respetando_backoff(): void
+    {
+        $director = $this->crearUsuario('dir.sched@cam48.local', 'Director');
+
+        /** @var BandejaNotificaciones $bandeja */
+        $bandeja = app(BandejaNotificaciones::class);
+
+        $rAtascado = $bandeja->encolar(
+            tipoEvento: 'aviso_manual',
+            claveIdempotencia: 'sched:atascado:1',
+            titulo: 'Worker caído',
+            mensaje: 'Debe liberarse y procesarse.',
+            canales: [['canal' => 'telegram', 'destinatario' => '5551001']],
+            actor: $director,
+            despacharJob: false,
+        );
+        $rFuturo = $bandeja->encolar(
+            tipoEvento: 'aviso_manual',
+            claveIdempotencia: 'sched:futuro:2',
+            titulo: 'En backoff',
+            mensaje: 'Aún no vence su próximo intento.',
+            canales: [['canal' => 'telegram', 'destinatario' => '5551002']],
+            actor: $director,
+            despacharJob: false,
+        );
+        $rIncierto = $bandeja->encolar(
+            tipoEvento: 'aviso_manual',
+            claveIdempotencia: 'sched:incierto:3',
+            titulo: 'Revisión manual',
+            mensaje: 'Nunca debe ser modificado por el scheduler.',
+            canales: [['canal' => 'telegram', 'destinatario' => '5551003']],
+            actor: $director,
+            despacharJob: false,
+        );
+
+        $canalAtascado = NotificacionCanal::query()->findOrFail($rAtascado['canales_ids'][0]);
+        $canalAtascado->update([
+            'estado' => 'enviando',
+            'reservado_hasta_utc' => now('UTC')->subMinutes(5),
+        ]);
+
+        $canalFuturo = NotificacionCanal::query()->findOrFail($rFuturo['canales_ids'][0]);
+        $canalFuturo->update([
+            'estado' => 'pendiente',
+            'proximo_intento_utc' => now('UTC')->addMinutes(10),
+        ]);
+
+        $canalIncierto = NotificacionCanal::query()->findOrFail($rIncierto['canales_ids'][0]);
+        $canalIncierto->update([
+            'estado' => 'incierto_revision',
+            'intentos' => 1,
+        ]);
+
+        $this->artisan('notificaciones:procesar-outbox', ['--limite' => 25])
+            ->assertSuccessful();
+
+        $this->assertSame('enviado', $canalAtascado->fresh()?->estado);
+        $this->assertNull($canalAtascado->fresh()?->reservado_hasta_utc);
+        $this->assertSame('pendiente', $canalFuturo->fresh()?->estado);
+        $this->assertSame(0, $canalFuturo->fresh()?->intentos);
+        $this->assertSame('incierto_revision', $canalIncierto->fresh()?->estado);
+        $this->assertSame(1, $canalIncierto->fresh()?->intentos);
+    }
 }

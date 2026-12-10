@@ -242,4 +242,77 @@ class BandejaNotificaciones
 
         return $canal->fresh() ?? $canal;
     }
+
+    /**
+     * Libera reservas vencidas (`estado = 'enviando'` con `reservado_hasta_utc <= ahora`)
+     * tras caídas de worker para evitar canales atascados indefinidamente.
+     */
+    public function recuperarReservasExpiradas(): int
+    {
+        $ahoraUtc = CarbonImmutable::now('UTC')->format('Y-m-d H:i:s.u');
+
+        $reintentables = NotificacionCanal::query()
+            ->where('estado', 'enviando')
+            ->whereNotNull('reservado_hasta_utc')
+            ->where('reservado_hasta_utc', '<=', $ahoraUtc)
+            ->whereColumn('intentos', '<', 'max_intentos')
+            ->update([
+                'estado' => 'pendiente',
+                'owner_token' => null,
+                'reservado_hasta_utc' => null,
+                'proximo_intento_utc' => $ahoraUtc,
+                'ultimo_error' => 'Reserva expirada: reencolado automáticamente para reintento.',
+                'updated_at' => now(),
+            ]);
+
+        $agotados = NotificacionCanal::query()
+            ->where('estado', 'enviando')
+            ->whereNotNull('reservado_hasta_utc')
+            ->where('reservado_hasta_utc', '<=', $ahoraUtc)
+            ->whereColumn('intentos', '>=', 'max_intentos')
+            ->update([
+                'estado' => 'fallido',
+                'owner_token' => null,
+                'reservado_hasta_utc' => null,
+                'proximo_intento_utc' => null,
+                'ultimo_error' => 'Reserva expirada tras agotar el máximo de intentos.',
+                'updated_at' => now(),
+            ]);
+
+        return $reintentables + $agotados;
+    }
+
+    /**
+     * Recupera reservas vencidas y procesa un lote de canales pendientes cuyo backoff ya venció.
+     * Nunca modifica registros en `incierto_revision`.
+     *
+     * @return array{recuperados: int, procesados: int}
+     */
+    public function procesarPendientesLote(int $limite = 25): array
+    {
+        $recuperados = $this->recuperarReservasExpiradas();
+        $ahoraUtc = CarbonImmutable::now('UTC')->format('Y-m-d H:i:s.u');
+
+        $pendientesIds = NotificacionCanal::query()
+            ->where('estado', 'pendiente')
+            ->whereColumn('intentos', '<', 'max_intentos')
+            ->where(static function ($q) use ($ahoraUtc): void {
+                $q->whereNull('proximo_intento_utc')
+                    ->orWhere('proximo_intento_utc', '<=', $ahoraUtc);
+            })
+            ->orderBy('id')
+            ->limit(max(1, $limite))
+            ->pluck('id');
+
+        $procesados = 0;
+        foreach ($pendientesIds as $id) {
+            $this->procesarCanal((int) $id);
+            $procesados++;
+        }
+
+        return [
+            'recuperados' => $recuperados,
+            'procesados' => $procesados,
+        ];
+    }
 }

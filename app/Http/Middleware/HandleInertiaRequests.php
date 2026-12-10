@@ -63,7 +63,6 @@ class HandleInertiaRequests extends Middleware
                 'personas' => true,
                 'credenciales' => true,
                 'eventos' => true,
-                'asistencia' => true,
                 'historial' => true,
                 'expedientes' => true,
                 'notificaciones' => true,

@@ -328,7 +328,6 @@ class AccesoPanelController extends Controller
                 'nivel' => $nivelFiltro,
                 'asistencia' => $asistenciaFiltro,
             ],
-            'conciliacionesPendientes' => $conciliacionesPendientes,
             'resumen' => [
                 'totalCuentas' => User::query()->count(),
                 'directores' => User::query()->whereIn('tipo_usuario', ['Director', 'Directivo'])->count(),
@@ -346,22 +345,6 @@ class AccesoPanelController extends Controller
                 'credenciales_generar' => $user->can('credenciales.generar'),
                 'expedientes_consultar' => $puedeVerExpedientes,
                 'notificaciones_consultar' => $puedeVerNotificaciones,
-            ],
-        ]);
-    }
-
-    public function kiosco(Request $request): Response
-    {
-        Gate::authorize('kiosco-access');
-
-        /** @var User $user */
-        $user = $request->user();
-
-        return Inertia::render('Acceso/Kiosco', [
-            'permisosPerfil' => [
-                'gestionar_usuarios' => $user->can('gestionar-usuarios'),
-                'dashboard_consultar' => $user->can('dashboard.consultar'),
-                'kiosco_access' => $user->can('kiosco-access'),
             ],
         ]);
     }

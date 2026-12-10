@@ -18,6 +18,7 @@ class SecurityHeaders
             "form-action 'self'",
             "frame-ancestors 'self'",
             "object-src 'none'",
+            "worker-src 'self'",
             "img-src 'self' data:",
             "font-src 'self'",
             "style-src 'self' 'unsafe-inline'",

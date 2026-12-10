@@ -51,6 +51,11 @@ class User extends Authenticatable
         'telefono',
     ];
 
+    /** @var array<string, mixed> */
+    protected $attributes = [
+        'remember_token' => null,
+    ];
+
     /** @var list<string> */
     protected $hidden = [
         'password',
@@ -111,11 +116,6 @@ class User extends Authenticatable
     public function isDirector(): bool
     {
         return $this->canonicalRole() === 'Director';
-    }
-
-    public function isAdmin(): bool
-    {
-        return $this->isDirector();
     }
 
     public function isSecretaria(): bool

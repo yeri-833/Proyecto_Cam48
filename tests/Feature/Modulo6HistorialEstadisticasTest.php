@@ -474,7 +474,6 @@ class Modulo6HistorialEstadisticasTest extends TestCase
                 EventoConvocatoria::query()->create([
                     'evento_id' => $ev->id,
                     'tutor_id' => $tut->id,
-                    'estado' => 'pendiente',
                 ]);
             }
         }

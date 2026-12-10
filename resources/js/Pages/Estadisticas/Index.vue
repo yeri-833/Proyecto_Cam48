@@ -54,10 +54,6 @@ const props = defineProps({
         type: Object,
         default: () => ({ periodo: '7d' }),
     },
-    puedeVerPersonal: {
-        type: Boolean,
-        default: false,
-    },
 });
 
 const isDark = ref(false);

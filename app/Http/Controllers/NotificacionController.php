@@ -7,7 +7,6 @@ use App\Models\Tutor;
 use App\Models\User;
 use App\Services\BandejaNotificaciones;
 use App\Services\RegistroAsistencias;
-use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -161,24 +160,8 @@ class NotificacionController extends Controller
     {
         Gate::authorize('notificaciones.gestionar');
 
-        $ahoraUtc = CarbonImmutable::now('UTC')->format('Y-m-d H:i:s.u');
-
-        $pendientesIds = NotificacionCanal::query()
-            ->where('estado', 'pendiente')
-            ->whereColumn('intentos', '<', 'max_intentos')
-            ->where(static function ($q) use ($ahoraUtc): void {
-                $q->whereNull('proximo_intento_utc')
-                    ->orWhere('proximo_intento_utc', '<=', $ahoraUtc);
-            })
-            ->orderBy('id')
-            ->limit(25)
-            ->pluck('id');
-
-        $procesados = 0;
-        foreach ($pendientesIds as $id) {
-            $this->bandeja->procesarCanal((int) $id);
-            $procesados++;
-        }
+        $resumen = $this->bandeja->procesarPendientesLote(25);
+        $procesados = $resumen['procesados'];
 
         return redirect()->back()->with(
             'success',

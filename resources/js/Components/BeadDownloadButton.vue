@@ -54,7 +54,6 @@ const currentW = ref(152);
 const baseW = ref(152);
 const sag = ref(0);
 const dotPos = ref({ x: 76, y: 1, visible: false, scale: 1 });
-const errorMessage = ref('');
 
 const H = computed(() => (props.size === 'sm' ? 38 : 42));
 const PAD_X = 4;
@@ -357,7 +356,6 @@ const ejecutarResorteAbolladura = () =>
 const iniciar = async () => {
     if (props.disabled || isBusy.value) return;
     cancelAnimation();
-    errorMessage.value = '';
     medirAncho();
 
     if (prefersReducedMotion()) {
@@ -383,7 +381,6 @@ const iniciar = async () => {
         } catch (err) {
             phase.value = 'idle';
             progress.value = 0;
-            errorMessage.value = err?.message || 'Error al descargar.';
             emit('error', err);
         }
         return;
@@ -490,7 +487,6 @@ const iniciar = async () => {
         dotPos.value = { x: centerX.value, y: PAD_T, visible: false, scale: 1 };
         phase.value = 'idle';
         progress.value = 0;
-        errorMessage.value = err?.message || 'Error al descargar.';
         emit('error', err);
     }
 };

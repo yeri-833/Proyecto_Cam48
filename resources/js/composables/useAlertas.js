@@ -38,7 +38,22 @@ export function limpiarAlertas() {
     alertas.value = [];
 }
 
-export function mostrarAlerta(opciones = {}) {
+export function actualizarRestanteAlerta(id, restanteMs) {
+    const idx = alertas.value.findIndex((item) => item.id === id);
+    if (idx === -1) {
+        return;
+    }
+    const restante = Math.max(0, Math.round(restanteMs));
+    if (restante <= 50) {
+        cerrarAlerta(id);
+        return;
+    }
+    const copia = [...alertas.value];
+    copia[idx] = { ...copia[idx], restanteMs: restante };
+    alertas.value = copia;
+}
+
+function mostrarAlerta(opciones = {}) {
     const mensaje = String(opciones.mensaje ?? '').trim();
     if (!mensaje) {
         return null;
@@ -65,6 +80,7 @@ export function mostrarAlerta(opciones = {}) {
         titulo,
         mensaje,
         duracion,
+        restanteMs: duracion,
     };
 
     const lista = [...alertas.value, nueva];

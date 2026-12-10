@@ -8,6 +8,7 @@ use App\Models\Personal;
 use App\Models\SujetoAsistencia;
 use App\Models\Tutor;
 use App\Models\User;
+use App\Services\FotoPrivadaService;
 use App\Services\PersonasService;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -153,9 +154,8 @@ class Modulo2PersonasYVinculosTest extends TestCase
         $secretaria = $this->crearUsuario('sec.foto@cam48.local', 'Secretaria');
         $operador = $this->crearUsuario('op.foto@cam48.local', 'Operador');
 
-        $pngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aU68AAAAASUVORK5CYII=';
-        $fotoAlumno = UploadedFile::fake()->createWithContent('alumno.png', base64_decode($pngBase64, true));
-        $fotoPersonal = UploadedFile::fake()->createWithContent('personal.png', base64_decode($pngBase64, true));
+        $fotoAlumno = UploadedFile::fake()->image('alumno.png', 16, 16);
+        $fotoPersonal = UploadedFile::fake()->image('personal.png', 16, 16);
 
         $this->actingAs($director)->post('/alumnos', [
             'matricula' => '008-PRI',
@@ -473,5 +473,51 @@ class Modulo2PersonasYVinculosTest extends TestCase
                 ->has('ultimosAccesosHoy', 1)
                 ->where('ultimosAccesosHoy.0.rol', 'Alumno')
             );
+    }
+
+    public function test_foto_privada_elimina_metadatos_exif_y_redimensiona_imagenes_grandes(): void
+    {
+        Storage::fake('local');
+
+        $gd = imagecreatetruecolor(1200, 900);
+        $this->assertNotFalse($gd);
+        $azul = imagecolorallocate($gd, 14, 165, 233);
+        $this->assertNotFalse($azul);
+        imagefill($gd, 0, 0, $azul);
+
+        ob_start();
+        imagejpeg($gd, null, 90);
+        $jpegOriginal = (string) ob_get_clean();
+        imagedestroy($gd);
+
+        // Inyectar segmento JPEG COM simulando metadatos sensibles/GPS tras el marcador SOI (FFD8)
+        $payloadSensible = 'GPS_CAM48_PRIVADO_EXIF_LAT_18_00';
+        $segmentoCom = "\xFF\xFE".pack('n', strlen($payloadSensible) + 2).$payloadSensible;
+        $jpegConMetadatos = substr($jpegOriginal, 0, 2).$segmentoCom.substr($jpegOriginal, 2);
+
+        $this->assertStringContainsString($payloadSensible, $jpegConMetadatos);
+
+        $tmpPath = tempnam(sys_get_temp_dir(), 'cam48_foto_');
+        $this->assertNotFalse($tmpPath);
+        file_put_contents($tmpPath, $jpegConMetadatos);
+
+        try {
+            $archivo = new UploadedFile($tmpPath, 'camara_movil.jpg', 'image/jpeg', null, true);
+            /** @var FotoPrivadaService $servicio */
+            $servicio = app(FotoPrivadaService::class);
+            $rutaRelativa = $servicio->guardar($archivo, 'alumnos');
+
+            Storage::disk('local')->assertExists($rutaRelativa);
+            $contenidoGuardado = Storage::disk('local')->get($rutaRelativa);
+            $this->assertIsString($contenidoGuardado);
+            $this->assertStringNotContainsString($payloadSensible, $contenidoGuardado);
+
+            $info = getimagesizefromstring($contenidoGuardado);
+            $this->assertIsArray($info);
+            $this->assertSame(800, $info[0]);
+            $this->assertSame(600, $info[1]);
+        } finally {
+            @unlink($tmpPath);
+        }
     }
 }

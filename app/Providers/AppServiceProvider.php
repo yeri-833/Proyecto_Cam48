@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -13,6 +14,9 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Detecta cargas perezosas (N+1) y atributos inválidos en desarrollo/pruebas sin afectar producción.
+        Model::shouldBeStrict(! app()->isProduction());
+
         Password::defaults(static function (): Password {
             return Password::min(10)
                 ->mixedCase()
@@ -20,14 +24,9 @@ class AppServiceProvider extends ServiceProvider
                 ->symbols();
         });
 
-        // Capacidades exclusivas de Dirección (respaldadas por docs/security/v149-access-matrix.md)
+        // Capacidades exclusivas de Dirección (ver docs/SEGURIDAD_Y_ROLES.md)
         foreach ([
-            'admin-access',
             'gestionar-usuarios',
-            'gestionar-permisos',
-            'gestionar-configuracion',
-            'gestionar-respaldos',
-            'eliminar-registros',
             'personal.consultar',
             'personal.crear',
             'personal.actualizar',
@@ -65,10 +64,8 @@ class AppServiceProvider extends ServiceProvider
         }
 
         // Capacidades de Kiosco (Dirección y Operador)
-        foreach (['kiosco-access', 'asistencia.escanear', 'asistencias.escanear'] as $ability) {
+        foreach (['kiosco-access', 'asistencia.escanear'] as $ability) {
             Gate::define($ability, static fn (User $user): bool => $user->isDirector() || $user->isOperador());
         }
-
-        Gate::define('asistencias.registrar', static fn (User $user): bool => $user->canonicalRole() !== null);
     }
 }

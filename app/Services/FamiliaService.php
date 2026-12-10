@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\Tutor;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -69,15 +68,6 @@ class FamiliaService
         }
 
         return count($claves);
-    }
-
-    /**
-     * @param  iterable<Tutor>  $tutores
-     * @return Collection<string, Collection<int, Tutor>>
-     */
-    public function agruparPorFamilia(iterable $tutores): Collection
-    {
-        return collect($tutores)->groupBy(fn (Tutor $t): string => $this->obtenerClaveFamilia($t));
     }
 
     private function asegurarGrafoCargado(): void

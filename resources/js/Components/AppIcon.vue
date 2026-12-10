@@ -221,10 +221,6 @@ defineProps({
             <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
             <path d="M12 9v4M12 17h.01" />
         </template>
-        <template v-else-if="name === 'keyboard'">
-            <rect x="2" y="4" width="20" height="16" rx="2" />
-            <path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10" />
-        </template>
         <template v-else-if="name === 'list-checks'">
             <path d="m3 7 2 2 4-4" />
             <path d="m3 17 2 2 4-4" />

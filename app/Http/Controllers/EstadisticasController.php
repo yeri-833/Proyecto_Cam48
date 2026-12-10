@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Alumno;
-use App\Models\Asistencia;
 use App\Models\Evento;
 use App\Models\Tutor;
 use App\Services\FamiliaService;
@@ -11,6 +10,7 @@ use App\Services\RegistroAsistencias;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -28,9 +28,9 @@ class EstadisticasController extends Controller
     public function __construct(private readonly FamiliaService $familias) {}
 
     /**
-     * Panel analítico de Estadísticas (restaurado de v1.4.8 sobre el esquema normalizado v1.4.9).
+     * Panel analítico de Estadísticas sobre el esquema normalizado.
      * Respeta el aislamiento de perfiles (Secretaria nunca recibe datos de Personal)
-     * y mantiene coherencia exacta con los KPIs del Dashboard.
+     * y mantiene coherencia exacta con los KPIs del Dashboard mediante consultas JOIN planas.
      */
     public function index(Request $request): Response
     {
@@ -47,78 +47,24 @@ class EstadisticasController extends Controller
             : '7d';
         $limiteJornadas = self::PERIODOS_PERMITIDOS[$periodo];
 
-        $baseQuery = static function () use ($puedeVerPersonal): Builder {
-            return Asistencia::query()->whereHas('sujeto', static function (Builder $sq) use ($puedeVerPersonal): void {
-                $sq->where(static function (Builder $activoQuery) use ($puedeVerPersonal): void {
-                    $activoQuery
-                        ->where(static fn (Builder $q) => $q
-                            ->where('tipo_sujeto', 'Alumno')
-                            ->whereHas('alumno', static fn (Builder $aq) => $aq->where('activo', true))
-                        )
-                        ->orWhere(static fn (Builder $q) => $q
-                            ->where('tipo_sujeto', 'Tutor')
-                            ->whereHas('tutor', static fn (Builder $tq) => $tq->where('activo', true))
-                        );
+        $asistenciasActivasBase = static function () use ($puedeVerPersonal): QueryBuilder {
+            return DB::table('asistencias as a')
+                ->join('sujetos_asistencia as sa', 'sa.id', '=', 'a.sujeto_id')
+                ->leftJoin('alumnos as al', 'al.id', '=', 'sa.alumno_id')
+                ->leftJoin('tutores as t', 't.id', '=', 'sa.tutor_id')
+                ->leftJoin('personal as p', 'p.id', '=', 'sa.personal_id')
+                ->where(static function (QueryBuilder $q) use ($puedeVerPersonal): void {
+                    $q->where(static fn (QueryBuilder $sub) => $sub->where('sa.tipo_sujeto', 'Alumno')->where('al.activo', true))
+                        ->orWhere(static fn (QueryBuilder $sub) => $sub->where('sa.tipo_sujeto', 'Tutor')->where('t.activo', true));
 
                     if ($puedeVerPersonal) {
-                        $activoQuery->orWhere(static fn (Builder $q) => $q
-                            ->where('tipo_sujeto', 'Personal')
-                            ->whereHas('personal', static fn (Builder $pq) => $pq->where('activo', true))
-                        );
+                        $q->orWhere(static fn (QueryBuilder $sub) => $sub->where('sa.tipo_sujeto', 'Personal')->where('p.activo', true));
                     }
                 });
-            });
         };
 
         // -----------------------------------------------------------------
-        // 1. KPIs Generales (coherentes con Dashboard y excluyendo inactivos)
-        // -----------------------------------------------------------------
-        $diasActivos = $baseQuery()->distinct('fecha_escolar')->count('fecha_escolar');
-        $totalRegistros = $baseQuery()->count();
-        $totalAlumnos = Alumno::query()->where('activo', true)->count();
-
-        $asistenciasHoy = Asistencia::query()
-            ->where('fecha_escolar', $fechaHoy)
-            ->whereHas('sujeto', static fn (Builder $sq) => $sq
-                ->where('tipo_sujeto', 'Alumno')
-                ->whereHas('alumno', static fn (Builder $aq) => $aq->where('activo', true))
-            )
-            ->distinct('sujeto_id')
-            ->count('sujeto_id');
-
-        $promedioAsistenciaHoy = $totalAlumnos > 0
-            ? (int) round(($asistenciasHoy / $totalAlumnos) * 100)
-            : 0;
-
-        // Tutores activos sin ningún alumno activo vinculado (equivalente v1.4.8 de tutoresInactivos)
-        $tutoresInactivos = Tutor::query()
-            ->where('activo', true)
-            ->whereDoesntHave('alumnos', static function (Builder $q): void {
-                $q->where('alumnos.activo', true)
-                    ->where('alumno_tutor.activo', true);
-            })
-            ->count();
-
-        // -----------------------------------------------------------------
-        // 2. Gráfica de Barras: últimas N jornadas escolares con actividad
-        // -----------------------------------------------------------------
-        $graficaDias = $baseQuery()
-            ->select('fecha_escolar', DB::raw('COUNT(*) as total'))
-            ->groupBy('fecha_escolar')
-            ->orderByDesc('fecha_escolar')
-            ->limit($limiteJornadas)
-            ->get()
-            ->reverse()
-            ->values()
-            ->map(static fn (Asistencia $row): array => [
-                'dia' => CarbonImmutable::createFromFormat('!Y-m-d', $row->fecha_escolar, RegistroAsistencias::ZONA_ESCOLAR)?->format('d/m') ?? $row->fecha_escolar,
-                'fecha' => $row->fecha_escolar,
-                'total' => (int) $row->getAttribute('total'),
-            ])
-            ->all();
-
-        // -----------------------------------------------------------------
-        // 3. Gráfica de Dona: participación por rol autorizado
+        // 1. Gráfica de Dona + Totales Generales (una sola agregación por rol)
         // -----------------------------------------------------------------
         $mapaEtiquetas = [
             'Alumno' => 'Alumnos',
@@ -127,19 +73,7 @@ class EstadisticasController extends Controller
         ];
         $ordenCanonico = ['Alumnos', 'Personal', 'Tutores'];
 
-        $conteosRolesRaw = DB::table('asistencias as a')
-            ->join('sujetos_asistencia as sa', 'sa.id', '=', 'a.sujeto_id')
-            ->leftJoin('alumnos as al', 'al.id', '=', 'sa.alumno_id')
-            ->leftJoin('tutores as t', 't.id', '=', 'sa.tutor_id')
-            ->leftJoin('personal as p', 'p.id', '=', 'sa.personal_id')
-            ->where(static function ($q) use ($puedeVerPersonal): void {
-                $q->where(static fn ($sub) => $sub->where('sa.tipo_sujeto', 'Alumno')->where('al.activo', true))
-                    ->orWhere(static fn ($sub) => $sub->where('sa.tipo_sujeto', 'Tutor')->where('t.activo', true));
-
-                if ($puedeVerPersonal) {
-                    $q->orWhere(static fn ($sub) => $sub->where('sa.tipo_sujeto', 'Personal')->where('p.activo', true));
-                }
-            })
+        $conteosRolesRaw = $asistenciasActivasBase()
             ->select('sa.tipo_sujeto', DB::raw('COUNT(*) as total'))
             ->groupBy('sa.tipo_sujeto')
             ->pluck('total', 'sa.tipo_sujeto');
@@ -162,8 +96,57 @@ class EstadisticasController extends Controller
             }
         }
 
+        // KPIs Generales (coherentes con Dashboard y excluyendo inactivos)
+        $totalRegistros = (int) $conteosRolesRaw->sum();
+        $diasActivos = (int) $asistenciasActivasBase()->distinct()->count('a.fecha_escolar');
+        $totalAlumnos = Alumno::query()->where('activo', true)->count();
+
+        $asistenciasHoy = (int) DB::table('asistencias as a')
+            ->join('sujetos_asistencia as sa', 'sa.id', '=', 'a.sujeto_id')
+            ->join('alumnos as al', 'al.id', '=', 'sa.alumno_id')
+            ->where('a.fecha_escolar', $fechaHoy)
+            ->where('sa.tipo_sujeto', 'Alumno')
+            ->where('al.activo', true)
+            ->distinct()
+            ->count('a.sujeto_id');
+
+        $promedioAsistenciaHoy = $totalAlumnos > 0
+            ? (int) round(($asistenciasHoy / $totalAlumnos) * 100)
+            : 0;
+
+        // Tutores activos sin ningún alumno activo vinculado
+        $tutoresInactivos = Tutor::query()
+            ->where('activo', true)
+            ->whereDoesntHave('alumnos', static function (Builder $q): void {
+                $q->where('alumnos.activo', true)
+                    ->where('alumno_tutor.activo', true);
+            })
+            ->count();
+
         // -----------------------------------------------------------------
-        // 4. Ranking Top 20 Padres Comprometidos (sesiones deduplicadas + unificación evento único por fecha)
+        // 2. Gráfica de Barras: últimas N jornadas escolares con actividad
+        // -----------------------------------------------------------------
+        $graficaDias = $asistenciasActivasBase()
+            ->select('a.fecha_escolar', DB::raw('COUNT(*) as total'))
+            ->groupBy('a.fecha_escolar')
+            ->orderByDesc('a.fecha_escolar')
+            ->limit($limiteJornadas)
+            ->get()
+            ->reverse()
+            ->values()
+            ->map(static function (object $row): array {
+                $fecha = (string) $row->fecha_escolar;
+
+                return [
+                    'dia' => CarbonImmutable::createFromFormat('!Y-m-d', $fecha, RegistroAsistencias::ZONA_ESCOLAR)?->format('d/m') ?? $fecha,
+                    'fecha' => $fecha,
+                    'total' => (int) $row->total,
+                ];
+            })
+            ->all();
+
+        // -----------------------------------------------------------------
+        // 3. Ranking Top 20 Padres Comprometidos (deduplicado en SQL + hidratación acotada)
         // -----------------------------------------------------------------
         $eventosActivos = Evento::query()
             ->where('estado', '!=', 'cancelado')
@@ -179,6 +162,7 @@ class EstadisticasController extends Controller
             ->where('sa.tipo_sujeto', 'Tutor')
             ->where('t.activo', true)
             ->select(['t.id as tutor_id', 'a.evento_id', 'a.fecha_escolar'])
+            ->distinct()
             ->get();
 
         /** @var array<int, array<string, bool>> $sesionesPorTutor */
@@ -203,11 +187,21 @@ class EstadisticasController extends Controller
             $sesionesPorTutor[$tutorId][$sesionKey] = true;
         }
 
-        $tutorIdsConAsistencia = array_keys($sesionesPorTutor);
+        // Acotar hidratación solo a candidatos con conteo >= umbral del puesto 20 (preserva desempate alfabético exacto)
+        $conteosPorTutor = array_map(static fn (array $sesiones): int => count($sesiones), $sesionesPorTutor);
+        arsort($conteosPorTutor);
+        $valoresOrdenados = array_values($conteosPorTutor);
+        $umbralTop = count($valoresOrdenados) > 20 ? $valoresOrdenados[19] : 0;
+
+        $tutorIdsCandidatos = array_keys(array_filter(
+            $conteosPorTutor,
+            static fn (int $conteo): bool => $conteo >= $umbralTop
+        ));
+
         /** @var Collection<int, Tutor> $tutoresMap */
-        $tutoresMap = $tutorIdsConAsistencia !== []
+        $tutoresMap = $tutorIdsCandidatos !== []
             ? Tutor::query()
-                ->whereIn('id', $tutorIdsConAsistencia)
+                ->whereIn('id', $tutorIdsCandidatos)
                 ->where('activo', true)
                 ->with([
                     'persona',
@@ -220,8 +214,8 @@ class EstadisticasController extends Controller
                 ->keyBy('id')
             : new Collection;
 
-        $rankingTutores = collect($sesionesPorTutor)
-            ->map(static function (array $sesiones, int $tutorId) use ($tutoresMap): ?array {
+        $rankingTutores = collect($tutorIdsCandidatos)
+            ->map(static function (int $tutorId) use ($tutoresMap, $conteosPorTutor): ?array {
                 /** @var Tutor|null $tutor */
                 $tutor = $tutoresMap->get($tutorId);
                 if ($tutor === null) {
@@ -245,7 +239,7 @@ class EstadisticasController extends Controller
                     'telefono' => $tutor->persona->telefono,
                     'nombre_alumno' => $nombresAlumnos !== '' ? $nombresAlumnos : 'Sin alumno',
                     'matricula_alumno' => $matriculas !== '' ? $matriculas : null,
-                    'asistencias' => count($sesiones),
+                    'asistencias' => $conteosPorTutor[$tutorId] ?? 0,
                 ];
             })
             ->filter()
@@ -261,7 +255,7 @@ class EstadisticasController extends Controller
             ->all();
 
         // -----------------------------------------------------------------
-        // 5. Asistencia a Juntas y Eventos (familias únicas vía FamiliaService)
+        // 4. Asistencia a Juntas y Eventos (carga en lote sin N+1 + FamiliaService)
         // -----------------------------------------------------------------
         $tutoresActivosConAlumno = Tutor::query()
             ->where('activo', true)
@@ -282,33 +276,109 @@ class EstadisticasController extends Controller
         $totalFamiliasActivas = $this->familias->contarFamiliasUnicas($tutoresActivosConAlumno);
         $totalTutoresActivos = $tutoresActivosConAlumno->count();
 
-        $participacionEventos = Evento::query()
+        $ultimosEventos = Evento::query()
             ->where('estado', '!=', 'cancelado')
             ->orderByDesc('fecha_hora')
             ->limit(5)
-            ->get()
-            ->map(function (Evento $evento) use ($eventosPorFechaEscolar, $totalFamiliasActivas, $totalTutoresActivos): array {
+            ->get();
+
+        $eventoIds = $ultimosEventos->pluck('id')->all();
+        $fechasEventos = $ultimosEventos
+            ->map(static fn (Evento $ev): string => $ev->fecha_hora->copy()->setTimezone(RegistroAsistencias::ZONA_ESCOLAR)->toDateString())
+            ->unique()
+            ->values()
+            ->all();
+
+        /** @var array<int, list<int>> $convocadosPorEvento */
+        $convocadosPorEvento = [];
+        /** @var array<int, list<int>> $explicitosPorEvento */
+        $explicitosPorEvento = [];
+        /** @var array<string, list<int>> $historicosPorFecha */
+        $historicosPorFecha = [];
+        /** @var array<int, bool> $tutorIdsLote */
+        $tutorIdsLote = [];
+
+        if ($eventoIds !== []) {
+            $filasConvocados = DB::table('evento_convocatorias as ec')
+                ->join('tutores as t', 't.id', '=', 'ec.tutor_id')
+                ->whereIn('ec.evento_id', $eventoIds)
+                ->where('t.activo', true)
+                ->select(['ec.evento_id', 'ec.tutor_id'])
+                ->distinct()
+                ->get();
+
+            foreach ($filasConvocados as $fila) {
+                $evId = (int) $fila->evento_id;
+                $tId = (int) $fila->tutor_id;
+                $convocadosPorEvento[$evId][] = $tId;
+                $tutorIdsLote[$tId] = true;
+            }
+
+            $filasExplicitos = DB::table('asistencias as a')
+                ->join('sujetos_asistencia as sa', 'sa.id', '=', 'a.sujeto_id')
+                ->join('tutores as t', 't.id', '=', 'sa.tutor_id')
+                ->where('sa.tipo_sujeto', 'Tutor')
+                ->where('t.activo', true)
+                ->whereIn('a.evento_id', $eventoIds)
+                ->select(['a.evento_id', 't.id as tutor_id'])
+                ->distinct()
+                ->get();
+
+            foreach ($filasExplicitos as $fila) {
+                $evId = (int) $fila->evento_id;
+                $tId = (int) $fila->tutor_id;
+                $explicitosPorEvento[$evId][] = $tId;
+                $tutorIdsLote[$tId] = true;
+            }
+
+            if ($fechasEventos !== []) {
+                $filasHistoricos = DB::table('asistencias as a')
+                    ->join('sujetos_asistencia as sa', 'sa.id', '=', 'a.sujeto_id')
+                    ->join('tutores as t', 't.id', '=', 'sa.tutor_id')
+                    ->where('sa.tipo_sujeto', 'Tutor')
+                    ->where('t.activo', true)
+                    ->whereNull('a.evento_id')
+                    ->whereIn('a.fecha_escolar', $fechasEventos)
+                    ->select(['a.fecha_escolar', 't.id as tutor_id'])
+                    ->distinct()
+                    ->get();
+
+                foreach ($filasHistoricos as $fila) {
+                    $fechaEv = (string) $fila->fecha_escolar;
+                    $tId = (int) $fila->tutor_id;
+                    $historicosPorFecha[$fechaEv][] = $tId;
+                    $tutorIdsLote[$tId] = true;
+                }
+            }
+        }
+
+        /** @var Collection<int, Tutor> $tutoresEventosMap */
+        $tutoresEventosMap = $tutorIdsLote !== []
+            ? Tutor::query()->whereIn('id', array_keys($tutorIdsLote))->with('persona')->get()->keyBy('id')
+            : new Collection;
+
+        $participacionEventos = $ultimosEventos
+            ->map(function (Evento $evento) use (
+                $eventosPorFechaEscolar,
+                $totalFamiliasActivas,
+                $totalTutoresActivos,
+                $convocadosPorEvento,
+                $explicitosPorEvento,
+                $historicosPorFecha,
+                $tutoresEventosMap
+            ): array {
                 $fechaLocal = $evento->fecha_hora->copy()->setTimezone(RegistroAsistencias::ZONA_ESCOLAR);
                 $fechaEscolarEvento = $fechaLocal->toDateString();
 
                 // A. Familias y tutores convocados (explícitos si hay convocatorias; fallback general)
-                $convocadosTutorIds = DB::table('evento_convocatorias as ec')
-                    ->join('tutores as t', 't.id', '=', 'ec.tutor_id')
-                    ->where('ec.evento_id', $evento->id)
-                    ->where('t.activo', true)
-                    ->distinct()
-                    ->pluck('ec.tutor_id')
-                    ->map(static fn (mixed $id): int => (int) $id)
-                    ->values()
-                    ->all();
-
+                $convocadosTutorIds = $convocadosPorEvento[$evento->id] ?? [];
                 $tieneConvocatoriasExplicitas = $convocadosTutorIds !== [];
 
                 if ($tieneConvocatoriasExplicitas) {
-                    $tutoresConvocados = Tutor::query()
-                        ->whereIn('id', $convocadosTutorIds)
-                        ->with('persona')
-                        ->get();
+                    $tutoresConvocados = collect($convocadosTutorIds)
+                        ->map(static fn (int $id): ?Tutor => $tutoresEventosMap->get($id))
+                        ->filter()
+                        ->values();
                     $familiasConvocadasCount = $this->familias->contarFamiliasUnicas($tutoresConvocados);
                     $tutoresConvocadosCount = $tutoresConvocados->count();
                 } else {
@@ -317,59 +387,27 @@ class EstadisticasController extends Controller
                 }
 
                 // B. Asistencias deduplicadas (explícitas por evento_id + históricas si evento único en la fecha)
-                $explicitosTutorIds = DB::table('asistencias as a')
-                    ->join('sujetos_asistencia as sa', 'sa.id', '=', 'a.sujeto_id')
-                    ->join('tutores as t', 't.id', '=', 'sa.tutor_id')
-                    ->where('sa.tipo_sujeto', 'Tutor')
-                    ->where('t.activo', true)
-                    ->where('a.evento_id', $evento->id)
-                    ->distinct()
-                    ->pluck('t.id')
-                    ->map(static fn (mixed $id): int => (int) $id)
-                    ->values()
-                    ->all();
-
+                $explicitosTutorIds = $explicitosPorEvento[$evento->id] ?? [];
                 $eventosEnMismaFecha = $eventosPorFechaEscolar->get($fechaEscolarEvento)?->count() ?? 1;
+                $historicosFechaIds = $historicosPorFecha[$fechaEscolarEvento] ?? [];
                 $historicosAsociadosIds = [];
                 $registrosAmbiguosCount = 0;
 
                 if ($eventosEnMismaFecha === 1) {
-                    $historicosQuery = DB::table('asistencias as a')
-                        ->join('sujetos_asistencia as sa', 'sa.id', '=', 'a.sujeto_id')
-                        ->join('tutores as t', 't.id', '=', 'sa.tutor_id')
-                        ->where('sa.tipo_sujeto', 'Tutor')
-                        ->where('t.activo', true)
-                        ->whereNull('a.evento_id')
-                        ->where('a.fecha_escolar', $fechaEscolarEvento);
-
-                    if ($tieneConvocatoriasExplicitas) {
-                        $historicosQuery->whereIn('t.id', $convocadosTutorIds);
-                    }
-
-                    $historicosBrutos = $historicosQuery
-                        ->distinct()
-                        ->pluck('t.id')
-                        ->map(static fn (mixed $id): int => (int) $id)
-                        ->values()
-                        ->all();
+                    $historicosBrutos = $tieneConvocatoriasExplicitas
+                        ? array_values(array_intersect($historicosFechaIds, $convocadosTutorIds))
+                        : $historicosFechaIds;
 
                     $historicosAsociadosIds = array_values(array_diff($historicosBrutos, $explicitosTutorIds));
                 } else {
-                    $registrosAmbiguosCount = DB::table('asistencias as a')
-                        ->join('sujetos_asistencia as sa', 'sa.id', '=', 'a.sujeto_id')
-                        ->join('tutores as t', 't.id', '=', 'sa.tutor_id')
-                        ->where('sa.tipo_sujeto', 'Tutor')
-                        ->where('t.activo', true)
-                        ->whereNull('a.evento_id')
-                        ->where('a.fecha_escolar', $fechaEscolarEvento)
-                        ->distinct('t.id')
-                        ->count('t.id');
+                    $registrosAmbiguosCount = count($historicosFechaIds);
                 }
 
                 $asistentesTutorIds = array_values(array_unique(array_merge($explicitosTutorIds, $historicosAsociadosIds)));
-                $tutoresAsistentes = $asistentesTutorIds !== []
-                    ? Tutor::query()->whereIn('id', $asistentesTutorIds)->with('persona')->get()
-                    : new Collection;
+                $tutoresAsistentes = collect($asistentesTutorIds)
+                    ->map(static fn (int $id): ?Tutor => $tutoresEventosMap->get($id))
+                    ->filter()
+                    ->values();
 
                 $familiasAsistentes = $this->familias->contarFamiliasUnicas($tutoresAsistentes);
                 $tutoresPersonasCount = $tutoresAsistentes->count();
@@ -402,11 +440,9 @@ class EstadisticasController extends Controller
                 'diasActivos' => $diasActivos,
                 'promedioAsistenciaHoy' => $promedioAsistenciaHoy,
                 'tutoresInactivos' => $tutoresInactivos,
-                // Alias conservados para compatibilidad con contratos previos
                 'totalAlumnos' => $totalAlumnos,
                 'asistenciasHoy' => $asistenciasHoy,
                 'porcentajeHoy' => $promedioAsistenciaHoy,
-                'diasConAsistencia' => $diasActivos,
                 'totalRegistros' => $totalRegistros,
             ],
             'graficaDias' => $graficaDias,
